@@ -1,0 +1,1162 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE 
+#define BOOST_TEST_MODULE DoublyLinkedListTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../DoublyLinkedList.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <chrono>
+#include <cstring>
+#include <random>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Бенчмарк: добавление элементов в начало
+void benchmarkPushFront(int numElements = 100000)
+{
+    Timer timer("pushFront " + to_string(numElements) + " элементов");
+    DoublyLinkedList list;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushFront("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << list.getSize() << endl;
+}
+
+// Бенчмарк: добавление элементов в конец
+void benchmarkPushBack(int numElements = 100000)
+{
+    Timer timer("pushBack " + to_string(numElements) + " элементов");
+    DoublyLinkedList list;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << list.getSize() << endl;
+}
+
+// Бенчмарк: вставка в середину
+void benchmarkInsertMiddle(int numElements = 10000)
+{
+    Timer timer("Вставка в середину " + to_string(numElements) + " элементов");
+    DoublyLinkedList list;
+
+    // Сначала заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Исходный_" + to_string(i));
+    }
+
+    // Вставка перед серединой
+    for (int i = 0; i < 1000; i++)
+    {
+        list.pushBefore(list.getSize() / 2, "Вставленный_перед_" + to_string(i));
+    }
+
+    // Вставка после середины
+    for (int i = 0; i < 1000; i++)
+    {
+        list.pushAfter(list.getSize() / 2, "Вставленный_после_" + to_string(i));
+    }
+}
+
+// Бенчмарк: удаление элементов с разных позиций
+void benchmarkPopOperations(int numElements = 50000)
+{
+    Timer timer("Удаление " + to_string(numElements) + " элементов с разных позиций");
+    DoublyLinkedList list;
+
+    // Заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Для удаления_" + to_string(i));
+    }
+
+    // Удаляем с начала (25%)
+    for (int i = 0; i < numElements / 4; i++)
+    {
+        list.popFront();
+    }
+
+    // Удаляем с конца (25%)
+    for (int i = 0; i < numElements / 4; i++)
+    {
+        list.popBack();
+    }
+
+    // Удаляем из середины (25% через popAtIndex)
+    for (int i = 0; i < numElements / 4; i++)
+    {
+        list.popAtIndex(list.getSize() / 2);
+    }
+}
+
+// Бенчмарк: двунаправленный обход
+void benchmarkTraversal(int numElements = 50000)
+{
+    Timer timer("Двунаправленный обход " + to_string(numElements) + " элементов");
+    DoublyLinkedList list;
+
+    // Заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Элемент_" + to_string(i));
+    }
+
+    // Прямой обход (получение всех элементов)
+    for (int i = 0; i < list.getSize(); i++)
+    {
+        volatile string value = list.findByIndex(i);  // volatile чтобы избежать оптимизации
+    }
+
+    // Обратный обход (через getBack и popBack)
+    DoublyLinkedList copyList = list;  // Копируем для обратного обхода
+    while (!copyList.isEmpty())
+    {
+        volatile string value = copyList.getBack();
+        copyList.popBack();
+    }
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        DoublyLinkedList list;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            list.pushBack("Элемент_длинный_текст_" + to_string(i) + "_для_тестирования");
+        }
+
+        list.saveToBinaryFile("benchmark_dlist.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        DoublyLinkedList list;
+        list.loadFromBinaryFile("benchmark_dlist.bin");
+
+        if (list.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    {
+        Timer timer("Текстовая сериализация " + to_string(numElements) + " элементов");
+        DoublyLinkedList list;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            list.pushBack("Текстовый_элемент_" + to_string(i));
+        }
+
+        list.saveToTextFile("benchmark_dlist.txt");
+    }
+
+    {
+        Timer timer("Текстовая десериализация " + to_string(numElements) + " элементов");
+        DoublyLinkedList list;
+        list.loadFromTextFile("benchmark_dlist.txt");
+
+        if (list.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временные файлы
+    remove("benchmark_dlist.bin");
+    remove("benchmark_dlist.txt");
+}
+
+// Бенчмарк: удаление по значению
+void benchmarkRemoveByValue(int numElements = 50000)
+{
+    Timer timer("Удаление по значению в списке из " + to_string(numElements) + " элементов");
+    DoublyLinkedList list;
+
+    // Заполняем список с повторяющимися значениями
+    for (int i = 0; i < numElements; i++)
+    {
+        if (i % 10 == 0)
+        {
+            list.pushBack("УДАЛИТЬ");  // Каждый 10-й элемент
+        }
+        else
+        {
+            list.pushBack("ОСТАВИТЬ_" + to_string(i));
+        }
+    }
+
+    // Удаляем все вхождения "УДАЛИТЬ"
+    list.removeByValue("УДАЛИТЬ");
+
+    cout << "  Осталось элементов после удаления: " << list.getSize() << endl;
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ДЛЯ DOUBLYLINKEDLIST ==========\n" << endl;
+
+    benchmarkPushFront(100000);
+    benchmarkPushBack(100000);
+    benchmarkInsertMiddle(10000);
+    benchmarkPopOperations(50000);
+    benchmarkTraversal(50000);
+    benchmarkRemoveByValue(50000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов и деструктора
+TEST(DoublyLinkedListTest, ConstructorsAndDestructor)
+{
+    // Конструктор по умолчанию
+    DoublyLinkedList list1;
+    EXPECT_EQ(list1.getSize(), 0);
+    EXPECT_TRUE(list1.isEmpty());
+
+    // Добавляем элементы
+    list1.pushBack("Первый");
+    list1.pushBack("Второй");
+    EXPECT_EQ(list1.getSize(), 2);
+
+    // Конструктор копирования
+    DoublyLinkedList list2(list1);
+    EXPECT_EQ(list2.getSize(), 2);
+    EXPECT_EQ(list2.getFront(), "Первый");
+    EXPECT_EQ(list2.getBack(), "Второй");
+
+    // Оператор присваивания
+    DoublyLinkedList list3;
+    list3 = list1;
+    EXPECT_EQ(list3.getSize(), 2);
+    EXPECT_EQ(list3.findByIndex(1), "Второй");
+
+    // Самоприсваивание
+    list3 = list3;
+    EXPECT_EQ(list3.getSize(), 2);
+}
+
+// Тест добавления элементов
+TEST(DoublyLinkedListTest, PushOperations)
+{
+    DoublyLinkedList list;
+
+    // Добавление в начало
+    list.pushFront("Второй");
+    list.pushFront("Первый");
+    EXPECT_EQ(list.getSize(), 2);
+    EXPECT_EQ(list.getFront(), "Первый");
+    EXPECT_EQ(list.getBack(), "Второй");
+
+    // Добавление в конец
+    list.pushBack("Третий");
+    EXPECT_EQ(list.getSize(), 3);
+    EXPECT_EQ(list.getBack(), "Третий");
+
+    // Добавление перед индексом
+    list.pushBefore(1, "Перед вторым");
+    EXPECT_EQ(list.getSize(), 4);
+    EXPECT_EQ(list.findByIndex(1), "Перед вторым");
+    EXPECT_EQ(list.findByIndex(2), "Второй");
+
+    // Добавление после индекса
+    list.pushAfter(2, "После второго");
+    EXPECT_EQ(list.getSize(), 5);
+    EXPECT_EQ(list.findByIndex(3), "После второго");
+    EXPECT_EQ(list.findByIndex(4), "Третий");
+
+    // Крайние случаи
+    list.pushBefore(0, "Новый первый");  // Перед первым
+    EXPECT_EQ(list.getFront(), "Новый первый");
+
+    list.pushAfter(list.getSize() - 1, "Новый последний");  // После последнего
+    EXPECT_EQ(list.getBack(), "Новый последний");
+}
+
+// Тест удаления элементов
+TEST(DoublyLinkedListTest, PopOperations)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 6; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(list.getSize(), 6);
+
+    // Удаление из начала
+    list.popFront();
+    EXPECT_EQ(list.getSize(), 5);
+    EXPECT_EQ(list.getFront(), "Элемент 1");
+
+    // Удаление из конца
+    list.popBack();
+    EXPECT_EQ(list.getSize(), 4);
+    EXPECT_EQ(list.getBack(), "Элемент 4");
+
+    // Удаление по индексу
+    list.popAtIndex(1);
+    EXPECT_EQ(list.getSize(), 3);
+    EXPECT_EQ(list.findByIndex(1), "Элемент 3");
+
+    // Удаление перед индексом
+    list.popBefore(2);
+    EXPECT_EQ(list.getSize(), 2);
+    EXPECT_EQ(list.findByIndex(1), "Элемент 4");
+
+    // Удаление после индекса
+    list.pushBack("Дополнительный");
+    list.pushBack("Еще один");
+    list.popAfter(0);
+    EXPECT_EQ(list.getSize(), 3);
+}
+
+// Тест удаления по значению
+TEST(DoublyLinkedListTest, RemoveByValue)
+{
+    DoublyLinkedList list;
+
+    list.pushBack("Удалить");
+    list.pushBack("Оставить");
+    list.pushBack("Удалить");
+    list.pushBack("Удалить");
+    list.pushBack("Оставить");
+
+    list.removeByValue("Удалить");
+    EXPECT_EQ(list.getSize(), 2);
+    EXPECT_EQ(list.getFront(), "Оставить");
+    EXPECT_EQ(list.getBack(), "Оставить");
+
+    // Удаление несуществующего значения
+    list.removeByValue("Несуществующий");
+    EXPECT_EQ(list.getSize(), 2);  // Размер не должен измениться
+
+    // Удаление всех элементов
+    list.removeByValue("Оставить");
+    EXPECT_TRUE(list.isEmpty());
+}
+
+// Тест доступа к элементам
+TEST(DoublyLinkedListTest, AccessOperations)
+{
+    DoublyLinkedList list;
+
+    list.pushBack("Один");
+    list.pushBack("Два");
+    list.pushBack("Три");
+
+    // Метод findByIndex
+    EXPECT_EQ(list.findByIndex(0), "Один");
+    EXPECT_EQ(list.findByIndex(1), "Два");
+    EXPECT_EQ(list.findByIndex(2), "Три");
+
+    // Методы getFront и getBack
+    EXPECT_EQ(list.getFront(), "Один");
+    EXPECT_EQ(list.getBack(), "Три");
+
+    // Поиск по значению
+    vector<int> indices = list.findValue("Два");
+    EXPECT_EQ(indices.size(), 1);
+    EXPECT_EQ(indices[0], 1);
+
+    // Поиск несуществующего значения
+    indices = list.findValue("Четыре");
+    EXPECT_TRUE(indices.empty());
+
+    // Поиск нескольких вхождений
+    list.pushBack("Два");
+    indices = list.findValue("Два");
+    EXPECT_EQ(indices.size(), 2);
+    EXPECT_EQ(indices[0], 1);
+    EXPECT_EQ(indices[1], 3);
+}
+
+// Тест исключений
+TEST(DoublyLinkedListTest, Exceptions)
+{
+    DoublyLinkedList list;
+
+    // Проверка исключений для пустого списка
+    EXPECT_THROW(list.popFront(), out_of_range);
+    EXPECT_THROW(list.popBack(), out_of_range);
+    EXPECT_THROW(list.getFront(), out_of_range);
+    EXPECT_THROW(list.getBack(), out_of_range);
+    EXPECT_THROW(list.findByIndex(0), out_of_range);
+
+    // Добавляем элементы
+    list.pushBack("Первый");
+    list.pushBack("Второй");
+
+    // Проверка неверных индексов
+    EXPECT_THROW(list.pushBefore(5, "Ошибка"), out_of_range);
+    EXPECT_THROW(list.pushAfter(5, "Ошибка"), out_of_range);
+    EXPECT_THROW(list.popAtIndex(5), out_of_range);
+    EXPECT_THROW(list.popBefore(0), out_of_range);  // Перед первым
+    EXPECT_THROW(list.popAfter(1), out_of_range);   // После последнего
+    EXPECT_THROW(list.popAfter(5), out_of_range);
+    EXPECT_THROW(list.findByIndex(-1), out_of_range);
+    EXPECT_THROW(list.findByIndex(5), out_of_range);
+
+    // Проверка особых случаев pushAfter
+    EXPECT_THROW(list.pushAfter(-2, "Ошибка"), out_of_range);  // Индекс -2
+
+    // Для списка из одного элемента
+    DoublyLinkedList singleList;
+    singleList.pushBack("Один");
+    EXPECT_THROW(singleList.popBefore(0), out_of_range);
+    EXPECT_THROW(singleList.popAfter(0), out_of_range);
+}
+
+// Тест двунаправленности
+TEST(DoublyLinkedListTest, BidirectionalOperations)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 5; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    // Проверяем связи вперед
+    DoublyLinkedList list2 = list;
+    EXPECT_EQ(list2.getFront(), "Элемент 0");
+    EXPECT_EQ(list2.getBack(), "Элемент 4");
+
+    // Проверяем печать в обоих направлениях
+    EXPECT_NO_THROW(list.printForward());
+    EXPECT_NO_THROW(list.printBackward());
+
+    // Проверяем подробный вывод
+    EXPECT_NO_THROW(list.printDetails());
+
+    // Проверяем пустой список
+    DoublyLinkedList emptyList;
+    EXPECT_NO_THROW(emptyList.printForward());
+    EXPECT_NO_THROW(emptyList.printBackward());
+    EXPECT_NO_THROW(emptyList.printDetails());
+}
+
+// Тест очистки и состояния
+TEST(DoublyLinkedListTest, ClearAndState)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 10; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(list.getSize(), 10);
+    EXPECT_FALSE(list.isEmpty());
+
+    // Очищаем
+    list.clear();
+    EXPECT_EQ(list.getSize(), 0);
+    EXPECT_TRUE(list.isEmpty());
+
+    // После очистки можно снова добавлять
+    list.pushFront("Новый");
+    EXPECT_EQ(list.getSize(), 1);
+    EXPECT_FALSE(list.isEmpty());
+    EXPECT_EQ(list.getFront(), "Новый");
+    EXPECT_EQ(list.getBack(), "Новый");
+}
+
+// Тест сериализации в текстовый файл
+TEST(DoublyLinkedListTest, TextSerialization)
+{
+    DoublyLinkedList list1;
+    list1.pushBack("Первая строка");
+    list1.pushBack("Вторая строка\nс переносом");
+    list1.pushBack("Третья строка");
+
+    // Сохраняем в файл
+    list1.saveToTextFile("test_dlist.txt");
+
+    // Загружаем в другой список
+    DoublyLinkedList list2;
+    list2.loadFromTextFile("test_dlist.txt");
+
+    // Проверяем целостность
+    EXPECT_EQ(list2.getSize(), 3);
+    EXPECT_EQ(list2.findByIndex(0), "Первая строка");
+    EXPECT_EQ(list2.findByIndex(1), "Вторая строка\nс переносом");
+    EXPECT_EQ(list2.findByIndex(2), "Третья строка");
+
+    // Проверяем связи
+    EXPECT_EQ(list2.getFront(), "Первая строка");
+    EXPECT_EQ(list2.getBack(), "Третья строка");
+
+    // Очищаем файл
+    remove("test_dlist.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(DoublyLinkedListTest, BinarySerialization)
+{
+    DoublyLinkedList list1;
+    list1.pushBack("Бинарная строка 1");
+    list1.pushBack("Бинарная строка 2");
+    list1.pushBack("Бинарная строка 3 с юникодом: привет мир!");
+
+    // Сохраняем в бинарный файл
+    list1.saveToBinaryFile("test_dlist.bin");
+
+    // Загружаем в другой список
+    DoublyLinkedList list2;
+    list2.loadFromBinaryFile("test_dlist.bin");
+
+    // Проверяем целостность
+    EXPECT_EQ(list2.getSize(), 3);
+    EXPECT_EQ(list2.findByIndex(0), "Бинарная строка 1");
+    EXPECT_EQ(list2.findByIndex(1), "Бинарная строка 2");
+    EXPECT_EQ(list2.findByIndex(2), "Бинарная строка 3 с юникодом: привет мир!");
+
+    // Очищаем файл
+    remove("test_dlist.bin");
+}
+
+// Тест сложных сценариев
+TEST(DoublyLinkedListTest, ComplexScenarios)
+{
+    // Сценарий 1: Множественные вставки и удаления
+    DoublyLinkedList list1;
+
+    for (int i = 0; i < 100; i++)
+    {
+        list1.pushBack(to_string(i));
+    }
+
+    // Удаляем каждый третий элемент
+    for (int i = list1.getSize() - 1; i >= 0; i--)
+    {
+        if (i % 3 == 0)
+        {
+            list1.popAtIndex(i);
+        }
+    }
+
+    EXPECT_EQ(list1.getSize(), 67);  // 100 - ceil(100/3)
+
+    // Сценарий 2: Перемещение по списку в обе стороны
+    DoublyLinkedList list2;
+    list2.pushBack("A");
+    list2.pushBack("B");
+    list2.pushBack("C");
+
+    list2.pushBefore(1, "X");
+    list2.pushAfter(2, "Y");
+    list2.pushBefore(0, "Z");
+
+    EXPECT_EQ(list2.getSize(), 6);
+    EXPECT_EQ(list2.getFront(), "Z");
+    EXPECT_EQ(list2.getBack(), "C");
+
+    // Сценарий 3: Полная очистка и восстановление
+    DoublyLinkedList list3;
+    for (int i = 0; i < 50; i++)
+    {
+        list3.pushFront(to_string(i));
+    }
+
+    list3.clear();
+    EXPECT_TRUE(list3.isEmpty());
+
+    for (int i = 0; i < 25; i++)
+    {
+        list3.pushBack("новый_" + to_string(i));
+    }
+
+    EXPECT_EQ(list3.getSize(), 25);
+
+    // Удаляем все вхождения определенного значения
+    for (int i = 0; i < 5; i++)
+    {
+        list3.pushBack("удалить");
+    }
+
+    list3.removeByValue("удалить");
+    EXPECT_EQ(list3.getSize(), 25);  // Только оригинальные элементы
+}
+
+// Тест граничных случаев
+TEST(DoublyLinkedListTest, EdgeCases)
+{
+    // Работа со списком из одного элемента
+    {
+        DoublyLinkedList single;
+        single.pushFront("Единственный");
+
+        EXPECT_EQ(single.getSize(), 1);
+        EXPECT_EQ(single.getFront(), "Единственный");
+        EXPECT_EQ(single.getBack(), "Единственный");
+
+        single.popFront();
+        EXPECT_TRUE(single.isEmpty());
+
+        single.pushBack("Восстановленный");
+        EXPECT_EQ(single.getSize(), 1);
+    }
+
+    // Вставка/удаление с крайними индексами
+    {
+        DoublyLinkedList list;
+        list.pushBack("A");
+        list.pushBack("B");
+        list.pushBack("C");
+
+        // Вставка перед первым
+        list.pushBefore(0, "Новый первый");
+        EXPECT_EQ(list.getFront(), "Новый первый");
+
+        // Вставка после последнего
+        list.pushAfter(list.getSize() - 1, "Новый последний");
+        EXPECT_EQ(list.getBack(), "Новый последний");
+
+        // Удаление первого
+        list.popFront();
+        EXPECT_EQ(list.getFront(), "A");
+
+        // Удаление последнего
+        list.popBack();
+        EXPECT_EQ(list.getBack(), "C");
+    }
+
+    // Работа с пустым списком после операций
+    {
+        DoublyLinkedList list;
+        list.pushFront("Тест");
+        list.popFront();
+
+        EXPECT_TRUE(list.isEmpty());
+        EXPECT_THROW(list.popFront(), out_of_range);
+        EXPECT_THROW(list.popBack(), out_of_range);
+
+        // Можно снова добавить элементы
+        list.pushBack("Работает");
+        EXPECT_EQ(list.getSize(), 1);
+    }
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты
+TEST_CASE("Catch2: Базовые операции с DoublyLinkedList", "[doublylinkedlist]")
+{
+    DoublyLinkedList list;
+
+    SECTION("Добавление элементов")
+    {
+        list.pushFront("Тест1");
+        REQUIRE(list.getSize() == 1);
+        REQUIRE(list.getFront() == "Тест1");
+        REQUIRE(list.getBack() == "Тест1");
+
+        list.pushBack("Тест2");
+        REQUIRE(list.getSize() == 2);
+        REQUIRE(list.getBack() == "Тест2");
+
+        list.pushBefore(1, "Вставлен");
+        REQUIRE(list.getSize() == 3);
+        REQUIRE(list.findByIndex(1) == "Вставлен");
+
+        list.pushAfter(0, "После первого");
+        REQUIRE(list.getSize() == 4);
+        REQUIRE(list.findByIndex(1) == "После первого");
+    }
+
+    SECTION("Удаление элементов")
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            list.pushBack(to_string(i));
+        }
+
+        list.popFront();
+        REQUIRE(list.getSize() == 4);
+        REQUIRE(list.getFront() == "1");
+
+        list.popBack();
+        REQUIRE(list.getSize() == 3);
+        REQUIRE(list.getBack() == "3");
+
+        list.popAtIndex(1);
+        REQUIRE(list.getSize() == 2);
+        REQUIRE(list.findByIndex(1) == "3");
+
+        list.pushBack("A");
+        list.pushBack("B");
+        list.popBefore(3);
+        REQUIRE(list.getSize() == 3);
+
+        list.popAfter(0);
+        REQUIRE(list.getSize() == 2);
+    }
+
+    SECTION("Исключения при неверных операциях")
+    {
+        REQUIRE_THROWS_AS(list.popFront(), out_of_range);
+        REQUIRE_THROWS_AS(list.findByIndex(0), out_of_range);
+
+        list.pushBack("один");
+        REQUIRE_THROWS_AS(list.pushBefore(5, "ошибка"), out_of_range);
+        REQUIRE_THROWS_AS(list.popAfter(0), out_of_range);
+        REQUIRE_THROWS_AS(list.popBefore(0), out_of_range);
+    }
+
+    SECTION("Копирование и присваивание")
+    {
+        list.pushBack("оригинал");
+        list.pushBack("второй");
+
+        DoublyLinkedList copy = list;
+
+        REQUIRE(copy.getSize() == 2);
+        REQUIRE(copy.getFront() == "оригинал");
+        REQUIRE(copy.getBack() == "второй");
+
+        list.pushBack("новый");
+        REQUIRE(copy.getSize() == 2);  // Копия не должна измениться
+    }
+}
+
+TEST_CASE("Catch2: Удаление по значению в DoublyLinkedList", "[doublylinkedlist][remove]")
+{
+    DoublyLinkedList list;
+
+    SECTION("Удаление одного значения")
+    {
+        list.pushBack("удалить");
+        list.pushBack("оставить");
+        list.pushBack("удалить");
+
+        list.removeByValue("удалить");
+        REQUIRE(list.getSize() == 1);
+        REQUIRE(list.getFront() == "оставить");
+    }
+
+    SECTION("Удаление всех вхождений")
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            if (i % 2 == 0)
+            {
+                list.pushBack("четный");
+            }
+            else
+            {
+                list.pushBack("нечетный");
+            }
+        }
+
+        list.removeByValue("четный");
+        REQUIRE(list.getSize() == 5);
+
+        // Все оставшиеся элементы должны быть "нечетный"
+        for (int i = 0; i < list.getSize(); i++)
+        {
+            REQUIRE(list.findByIndex(i) == "нечетный");
+        }
+    }
+
+    SECTION("Удаление несуществующего значения")
+    {
+        list.pushBack("A");
+        list.pushBack("B");
+
+        list.removeByValue("C");
+        REQUIRE(list.getSize() == 2);  // Размер не должен измениться
+    }
+}
+
+TEST_CASE("Catch2: Сериализация DoublyLinkedList", "[doublylinkedlist][serialization]")
+{
+    DoublyLinkedList list;
+
+    SECTION("Текстовая сериализация")
+    {
+        list.pushBack("Строка 1");
+        list.pushBack("Строка 2");
+        list.pushBack("Строка 3");
+
+        list.saveToTextFile("catch_dtest.txt");
+
+        DoublyLinkedList loaded;
+        loaded.loadFromTextFile("catch_dtest.txt");
+
+        REQUIRE(loaded.getSize() == 3);
+        REQUIRE(loaded.findByIndex(0) == "Строка 1");
+        REQUIRE(loaded.findByIndex(1) == "Строка 2");
+        REQUIRE(loaded.findByIndex(2) == "Строка 3");
+
+        // Проверяем связи
+        REQUIRE(loaded.getFront() == "Строка 1");
+        REQUIRE(loaded.getBack() == "Строка 3");
+
+        remove("catch_dtest.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        list.pushBack("Данные 1");
+        list.pushBack("Данные 2");
+        list.pushBack("Длинная строка с разными символами: !@#$%^&*()");
+
+        list.saveToBinaryFile("catch_dtest.bin");
+
+        DoublyLinkedList loaded;
+        loaded.loadFromBinaryFile("catch_dtest.bin");
+
+        REQUIRE(loaded.getSize() == 3);
+        REQUIRE(loaded.findByIndex(0) == "Данные 1");
+        REQUIRE(loaded.findByIndex(1) == "Данные 2");
+        REQUIRE(loaded.findByIndex(2) == "Длинная строка с разными символами: !@#$%^&*()");
+
+        remove("catch_dtest.bin");
+    }
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(DoublyLinkedListTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestBasicOperations)
+{
+    DoublyLinkedList list;
+
+    // Проверка начального состояния
+    BOOST_CHECK_EQUAL(list.getSize(), 0);
+    BOOST_CHECK(list.isEmpty());
+
+    // Добавление элементов
+    list.pushFront("первый");
+    BOOST_CHECK_EQUAL(list.getSize(), 1);
+    BOOST_CHECK_EQUAL(list.getFront(), "первый");
+    BOOST_CHECK_EQUAL(list.getBack(), "первый");
+
+    list.pushBack("второй");
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+    BOOST_CHECK_EQUAL(list.getFront(), "первый");
+    BOOST_CHECK_EQUAL(list.getBack(), "второй");
+}
+
+BOOST_AUTO_TEST_CASE(TestInsertOperations)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 3; i++)
+    {
+        list.pushBack(to_string(i));
+    }
+
+    // Вставка перед
+    list.pushBefore(1, "перед вторым");
+    BOOST_CHECK_EQUAL(list.getSize(), 4);
+    BOOST_CHECK_EQUAL(list.findByIndex(1), "перед вторым");
+    BOOST_CHECK_EQUAL(list.findByIndex(2), "1");
+
+    // Вставка после
+    list.pushAfter(2, "после второго");
+    BOOST_CHECK_EQUAL(list.getSize(), 5);
+    BOOST_CHECK_EQUAL(list.findByIndex(3), "после второго");
+    BOOST_CHECK_EQUAL(list.findByIndex(4), "2");
+}
+
+BOOST_AUTO_TEST_CASE(TestDeleteOperations)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    list.pushBack("A");
+    list.pushBack("B");
+    list.pushBack("C");
+    list.pushBack("D");
+    list.pushBack("E");
+
+    // Удаляем разные элементы
+    list.popFront();
+    BOOST_CHECK_EQUAL(list.getSize(), 4);
+    BOOST_CHECK_EQUAL(list.getFront(), "B");
+
+    list.popBack();
+    BOOST_CHECK_EQUAL(list.getSize(), 3);
+    BOOST_CHECK_EQUAL(list.getBack(), "D");
+
+    list.popAtIndex(1);
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+    BOOST_CHECK_EQUAL(list.findByIndex(1), "D");
+
+    list.pushBack("X");
+    list.pushBack("Y");
+    list.popBefore(3);
+    BOOST_CHECK_EQUAL(list.getSize(), 3);
+
+    list.popAfter(0);
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+}
+
+BOOST_AUTO_TEST_CASE(TestSearchOperations)
+{
+    DoublyLinkedList list;
+
+    list.pushBack("поиск");
+    list.pushBack("текст");
+    list.pushBack("поиск");
+    list.pushBack("данные");
+    list.pushBack("поиск");
+
+    // Поиск по значению
+    vector<int> indices = list.findValue("поиск");
+    BOOST_CHECK_EQUAL(indices.size(), 3);
+    BOOST_CHECK_EQUAL(indices[0], 0);
+    BOOST_CHECK_EQUAL(indices[1], 2);
+    BOOST_CHECK_EQUAL(indices[2], 4);
+
+    // Поиск по индексу
+    BOOST_CHECK_EQUAL(list.findByIndex(1), "текст");
+    BOOST_CHECK_EQUAL(list.findByIndex(3), "данные");
+
+    // Удаление по значению
+    list.removeByValue("поиск");
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+    BOOST_CHECK_EQUAL(list.getFront(), "текст");
+    BOOST_CHECK_EQUAL(list.getBack(), "данные");
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    DoublyLinkedList list;
+    list.pushBack("boost тест");
+    list.pushBack("двусвязный список");
+    list.pushBack("сериализация");
+
+    // Тест бинарной сериализации
+    list.saveToBinaryFile("boost_dtest.bin");
+
+    DoublyLinkedList loaded;
+    loaded.loadFromBinaryFile("boost_dtest.bin");
+
+    BOOST_CHECK_EQUAL(loaded.getSize(), 3);
+    BOOST_CHECK_EQUAL(loaded.findByIndex(0), "boost тест");
+    BOOST_CHECK_EQUAL(loaded.findByIndex(1), "двусвязный список");
+    BOOST_CHECK_EQUAL(loaded.findByIndex(2), "сериализация");
+
+    // Проверка связей
+    BOOST_CHECK_EQUAL(loaded.getFront(), "boost тест");
+    BOOST_CHECK_EQUAL(loaded.getBack(), "сериализация");
+
+    remove("boost_dtest.bin");
+}
+
+BOOST_AUTO_TEST_CASE(TestEdgeCases)
+{
+    // Пустой список
+    DoublyLinkedList emptyList;
+    BOOST_CHECK_THROW(emptyList.popFront(), out_of_range);
+    BOOST_CHECK_THROW(emptyList.getFront(), out_of_range);
+    BOOST_CHECK(emptyList.isEmpty());
+
+    // Список с одним элементом
+    DoublyLinkedList singleList;
+    singleList.pushBack("один");
+
+    BOOST_CHECK_EQUAL(singleList.getSize(), 1);
+    BOOST_CHECK_EQUAL(singleList.getFront(), "один");
+    BOOST_CHECK_EQUAL(singleList.getBack(), "один");
+
+    BOOST_CHECK_THROW(singleList.popAfter(0), out_of_range);
+    BOOST_CHECK_THROW(singleList.popBefore(0), out_of_range);
+
+    singleList.popFront();
+    BOOST_CHECK(singleList.isEmpty());
+
+    // Очистка и повторное использование
+    DoublyLinkedList reusableList;
+    for (int i = 0; i < 10; i++)
+    {
+        reusableList.pushBack(to_string(i));
+    }
+
+    reusableList.clear();
+    BOOST_CHECK(reusableList.isEmpty());
+
+    reusableList.pushFront("восстановлен");
+    BOOST_CHECK_EQUAL(reusableList.getSize(), 1);
+    BOOST_CHECK_EQUAL(reusableList.getFront(), "восстановлен");
+    BOOST_CHECK_EQUAL(reusableList.getBack(), "восстановлен");
+}
+
+BOOST_AUTO_TEST_CASE(TestBidirectionalTraversal)
+{
+    DoublyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 5; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    // Проверяем прямой обход
+    BOOST_CHECK_EQUAL(list.getFront(), "Элемент 0");
+    BOOST_CHECK_EQUAL(list.findByIndex(2), "Элемент 2");
+    BOOST_CHECK_EQUAL(list.getBack(), "Элемент 4");
+
+    // Проверяем, что функции печати не падают
+    BOOST_CHECK_NO_THROW(list.printForward());
+    BOOST_CHECK_NO_THROW(list.printBackward());
+    BOOST_CHECK_NO_THROW(list.printDetails());
+
+    // Проверяем корректность копирования
+    DoublyLinkedList copy = list;
+    BOOST_CHECK_EQUAL(copy.getSize(), 5);
+    BOOST_CHECK_EQUAL(copy.getFront(), "Элемент 0");
+    BOOST_CHECK_EQUAL(copy.getBack(), "Элемент 4");
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+bool init_unit_test();
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов класса DoublyLinkedList" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}
+
+bool init_unit_test()
+{
+    return true;
+
+// Функция для инициализации Boost.Test (правильная сигнатура)
+boost::unit_test::test_suite* init_unit_test_suite(int argc, char* argv[])
+{
+    return nullptr;  // Boost сам создаст test suite
+}
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test_suite, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}

@@ -1,0 +1,849 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE 
+#define BOOST_TEST_MODULE DoubleHashTableTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../hash.h"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <fstream>
+#include <random>
+
+// ==================== ОБЩИЕ ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ====================
+
+// Генерация случайной строки
+string generateRandomString(int length)
+{
+    static const char alphanum[] =
+        "0123456789"
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        "abcdefghijklmnopqrstuvwxyz";
+    static std::mt19937 rng(std::random_device{}());
+    static std::uniform_int_distribution<> dist(0, sizeof(alphanum) - 2);
+
+    string result;
+    result.reserve(length);
+    for (int i = 0; i < length; ++i)
+    {
+        result += alphanum[dist(rng)];
+    }
+    return result;
+}
+
+// Заполнение таблицы тестовыми данными
+void fillTestTable(DoubleHashTable& table, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        string key = "key" + to_string(i);
+        string value = "value" + to_string(i);
+        table.insert(key, value);
+    }
+}
+
+// ==================== GOOGLE TEST ФРЕЙМВОРК ====================
+
+#ifdef GTEST_TEST
+
+TEST(DoubleHashTableTest, ConstructorAndBasicProperties)
+{
+    DoubleHashTable table;
+
+    EXPECT_EQ(table.getSize(), 0);
+    EXPECT_EQ(table.getCapacity(), 101);
+    EXPECT_EQ(table.getLoadFactor(), 0.0);
+
+    DoubleHashTable table2(50);
+    EXPECT_EQ(table2.getSize(), 0);
+    EXPECT_GE(table2.getCapacity(), 50);
+
+    EXPECT_THROW(DoubleHashTable(0), invalid_argument);
+}
+
+TEST(DoubleHashTableTest, InsertAndSearch)
+{
+    DoubleHashTable table;
+
+    // Вставка элементов
+    table.insert("key1", "value1");
+    table.insert("key2", "value2");
+    table.insert("key3", "value3");
+
+    EXPECT_EQ(table.getSize(), 3);
+
+    // Поиск существующих элементов
+    string value;
+    EXPECT_TRUE(table.search("key1", value));
+    EXPECT_EQ(value, "value1");
+
+    EXPECT_TRUE(table.search("key2", value));
+    EXPECT_EQ(value, "value2");
+
+    EXPECT_TRUE(table.search("key3", value));
+    EXPECT_EQ(value, "value3");
+
+    // Поиск несуществующего элемента
+    EXPECT_FALSE(table.search("key4", value));
+}
+
+TEST(DoubleHashTableTest, UpdateValue)
+{
+    DoubleHashTable table;
+
+    // Вставка и обновление значения
+    table.insert("key1", "value1");
+    table.insert("key1", "new_value");
+
+    EXPECT_EQ(table.getSize(), 1);
+
+    string value;
+    EXPECT_TRUE(table.search("key1", value));
+    EXPECT_EQ(value, "new_value");
+}
+
+TEST(DoubleHashTableTest, RemoveElements)
+{
+    DoubleHashTable table;
+
+    // Заполняем таблицу
+    fillTestTable(table, 10);
+    EXPECT_EQ(table.getSize(), 10);
+
+    // Удаляем несколько элементов
+    table.remove("key3");
+    table.remove("key5");
+    table.remove("key7");
+
+    EXPECT_EQ(table.getSize(), 7);
+
+    // Проверяем, что удаленные элементы не находятся
+    string value;
+    EXPECT_FALSE(table.search("key3", value));
+    EXPECT_FALSE(table.search("key5", value));
+    EXPECT_FALSE(table.search("key7", value));
+
+    // Проверяем, что остальные элементы на месте
+    EXPECT_TRUE(table.search("key0", value));
+    EXPECT_TRUE(table.search("key9", value));
+
+    // Удаляем несуществующий элемент
+    table.remove("nonexistent");
+    EXPECT_EQ(table.getSize(), 7);
+}
+
+TEST(DoubleHashTableTest, Rehashing)
+{
+    DoubleHashTable table(10);
+
+    // Заполняем таблицу до срабатывания рехеширования
+    for (int i = 0; i < 8; ++i)
+    {  // 80% от capacity
+        table.insert("key" + to_string(i), "value" + to_string(i));
+    }
+
+    int oldCapacity = table.getCapacity();
+
+    // Добавляем еще элементы для срабатывания рехеширования
+    table.insert("key8", "value8");
+    table.insert("key9", "value9");
+
+    // После рехеширования capacity должен увеличиться
+    EXPECT_GT(table.getCapacity(), oldCapacity);
+    EXPECT_EQ(table.getSize(), 10);
+
+    // Все элементы должны быть доступны
+    string value;
+    for (int i = 0; i < 10; ++i)
+    {
+        EXPECT_TRUE(table.search("key" + to_string(i), value));
+    }
+}
+
+TEST(DoubleHashTableTest, ClearTable)
+{
+    DoubleHashTable table;
+
+    fillTestTable(table, 20);
+    EXPECT_EQ(table.getSize(), 20);
+    EXPECT_GT(table.getLoadFactor(), 0.0);
+
+    table.clear();
+
+    EXPECT_EQ(table.getSize(), 0);
+    EXPECT_EQ(table.getLoadFactor(), 0.0);
+
+    // Проверяем, что элементы действительно удалены
+    string value;
+    EXPECT_FALSE(table.search("key0", value));
+    EXPECT_FALSE(table.search("key19", value));
+}
+
+TEST(DoubleHashTableTest, CopyConstructorAndAssignment)
+{
+    DoubleHashTable table1;
+    fillTestTable(table1, 15);
+
+    // Тест конструктора копирования
+    DoubleHashTable table2 = table1;
+    EXPECT_EQ(table2.getSize(), 15);
+    EXPECT_EQ(table2.getCapacity(), table1.getCapacity());
+
+    // Проверяем, что все элементы скопированы
+    string value;
+    for (int i = 0; i < 15; ++i)
+    {
+        EXPECT_TRUE(table2.search("key" + to_string(i), value));
+    }
+
+    // Тест оператора присваивания
+    DoubleHashTable table3;
+    table3 = table1;
+    EXPECT_EQ(table3.getSize(), 15);
+
+    // Проверяем независимость копий
+    table1.remove("key0");
+    EXPECT_EQ(table1.getSize(), 14);
+    EXPECT_EQ(table2.getSize(), 15);
+    EXPECT_TRUE(table2.search("key0", value));
+}
+
+TEST(DoubleHashTableTest, OperatorAccess)
+{
+    DoubleHashTable table;
+
+    // Тест оператора [] для записи
+    table["key1"] = "value1";
+    table["key2"] = "value2";
+
+    EXPECT_EQ(table.getSize(), 2);
+
+    // Тест оператора [] для чтения
+    EXPECT_EQ(table["key1"], "value1");
+    EXPECT_EQ(table["key2"], "value2");
+
+    // Тест изменения значения через оператор []
+    table["key1"] = "new_value";
+    EXPECT_EQ(table["key1"], "new_value");
+
+    // Тест создания нового элемента через оператор []
+    table["new_key"] = "new_value";
+    EXPECT_EQ(table.getSize(), 3);
+    EXPECT_EQ(table["new_key"], "new_value");
+
+    // Тест константного оператора []
+    const DoubleHashTable& constTable = table;
+    EXPECT_EQ(constTable["key2"], "value2");
+
+    // Тест исключения для несуществующего ключа
+    EXPECT_THROW(constTable["nonexistent"], out_of_range);
+}
+
+TEST(DoubleHashTableTest, ContainsMethod)
+{
+    DoubleHashTable table;
+
+    table.insert("key1", "value1");
+    table.insert("key2", "value2");
+
+    EXPECT_TRUE(table.contains("key1"));
+    EXPECT_TRUE(table.contains("key2"));
+    EXPECT_FALSE(table.contains("key3"));
+
+    table.remove("key1");
+    EXPECT_FALSE(table.contains("key1"));
+    EXPECT_TRUE(table.contains("key2"));
+}
+
+TEST(DoubleHashTableTest, GetAllElements)
+{
+    DoubleHashTable table;
+
+    fillTestTable(table, 5);
+
+    auto elements = table.getAllElements();
+    EXPECT_EQ(elements.size(), 5);
+
+    // Проверяем, что все элементы присутствуют
+    for (const auto& pair : elements)
+    {
+        string value;
+        EXPECT_TRUE(table.search(pair.first, value));
+        EXPECT_EQ(value, pair.second);
+    }
+}
+
+TEST(DoubleHashTableTest, FileOperations)
+{
+    DoubleHashTable table;
+    fillTestTable(table, 10);
+
+    const string textFile = "test_table.txt";
+    const string binaryFile = "test_table.bin";
+
+    // Тест текстовой сериализации/десериализации
+    table.saveToTextFile(textFile);
+
+    DoubleHashTable tableFromText;
+    tableFromText.loadFromTextFile(textFile);
+
+    EXPECT_EQ(tableFromText.getSize(), 10);
+    EXPECT_EQ(tableFromText.getCapacity(), table.getCapacity());
+
+    string value1, value2;
+    for (int i = 0; i < 10; ++i)
+    {
+        string key = "key" + to_string(i);
+        EXPECT_TRUE(table.search(key, value1));
+        EXPECT_TRUE(tableFromText.search(key, value2));
+        EXPECT_EQ(value1, value2);
+    }
+
+    // Тест бинарной сериализации/десериализации
+    table.saveToBinaryFile(binaryFile);
+
+    DoubleHashTable tableFromBinary;
+    tableFromBinary.loadFromBinaryFile(binaryFile);
+
+    EXPECT_EQ(tableFromBinary.getSize(), 10);
+
+    // Проверка исключений
+    EXPECT_THROW(table.saveToTextFile("/nonexistent/path/file.txt"), runtime_error);
+    EXPECT_THROW(table.loadFromTextFile("nonexistent_file.txt"), runtime_error);
+
+    // Удаление временных файлов
+    remove(textFile.c_str());
+    remove(binaryFile.c_str());
+}
+
+TEST(DoubleHashTableTest, CollisionHandling)
+{
+    DoubleHashTable table(5);
+
+    // Создаем ключи, которые могут вызывать коллизии
+    table.insert("abc", "value1");
+    table.insert("cba", "value2");
+    table.insert("bca", "value3");
+    table.insert("acb", "value4");
+
+    EXPECT_EQ(table.getSize(), 4);
+
+    // Проверяем, что все элементы доступны
+    EXPECT_TRUE(table.contains("abc"));
+    EXPECT_TRUE(table.contains("cba"));
+    EXPECT_TRUE(table.contains("bca"));
+    EXPECT_TRUE(table.contains("acb"));
+}
+
+TEST(DoubleHashTableTest, LoadFactorCalculation)
+{
+    DoubleHashTable table(100);
+
+    EXPECT_EQ(table.getLoadFactor(), 0.0);
+
+    for (int i = 0; i < 50; ++i)
+    {
+        table.insert("key" + to_string(i), "value");
+        double expectedFactor = static_cast<double>(i + 1) / table.getCapacity();
+        EXPECT_NEAR(table.getLoadFactor(), expectedFactor, 0.001);
+    }
+}
+
+#endif  // GTEST_TEST
+
+// ==================== CATCH2 ФРЕЙМВОРК ====================
+
+#ifdef CATCH_TEST
+
+#define CATCH_CONFIG_MAIN
+#include <catch2/catch.hpp>
+
+TEST_CASE("DoubleHashTable - Конструкторы и базовые операции", "[hash]")
+{
+    SECTION("Конструктор по умолчанию")
+    {
+        DoubleHashTable table;
+        REQUIRE(table.getSize() == 0);
+        REQUIRE(table.getCapacity() == 101);
+        REQUIRE(table.getLoadFactor() == 0.0);
+    }
+
+    SECTION("Конструктор с параметром")
+    {
+        DoubleHashTable table(50);
+        REQUIRE(table.getSize() == 0);
+        REQUIRE(table.getCapacity() >= 50);
+
+        REQUIRE_THROWS_AS(DoubleHashTable(0), invalid_argument);
+    }
+
+    SECTION("Вставка и поиск элементов")
+    {
+        DoubleHashTable table;
+
+        table.insert("test1", "value1");
+        table.insert("test2", "value2");
+
+        REQUIRE(table.getSize() == 2);
+
+        string value;
+        REQUIRE(table.search("test1", value));
+        REQUIRE(value == "value1");
+
+        REQUIRE(table.search("test2", value));
+        REQUIRE(value == "value2");
+
+        REQUIRE_FALSE(table.search("test3", value));
+    }
+
+    SECTION("Обновление значения")
+    {
+        DoubleHashTable table;
+
+        table.insert("key", "old_value");
+        table.insert("key", "new_value");
+
+        REQUIRE(table.getSize() == 1);
+
+        string value;
+        REQUIRE(table.search("key", value));
+        REQUIRE(value == "new_value");
+    }
+}
+
+TEST_CASE("DoubleHashTable - Удаление элементов", "[hash]")
+{
+    DoubleHashTable table;
+
+    for (int i = 0; i < 10; ++i)
+    {
+        table.insert("key" + to_string(i), "value");
+    }
+
+    REQUIRE(table.getSize() == 10);
+
+    table.remove("key3");
+    table.remove("key7");
+
+    REQUIRE(table.getSize() == 8);
+    REQUIRE_FALSE(table.contains("key3"));
+    REQUIRE_FALSE(table.contains("key7"));
+    REQUIRE(table.contains("key0"));
+    REQUIRE(table.contains("key9"));
+}
+
+TEST_CASE("DoubleHashTable - Рехеширование", "[hash]")
+{
+    DoubleHashTable table(10);
+
+    int initialCapacity = table.getCapacity();
+
+    // Заполняем таблицу
+    for (int i = 0; i < 15; ++i)
+    {
+        table.insert("key" + to_string(i), "value");
+    }
+
+    REQUIRE(table.getSize() == 15);
+    REQUIRE(table.getCapacity() > initialCapacity);
+
+    // Проверяем доступность всех элементов
+    for (int i = 0; i < 15; ++i)
+    {
+        REQUIRE(table.contains("key" + to_string(i)));
+    }
+}
+
+TEST_CASE("DoubleHashTable - Операторы доступа", "[hash]")
+{
+    DoubleHashTable table;
+
+    SECTION("Неконстантный оператор []")
+    {
+        table["key1"] = "value1";
+        table["key2"] = "value2";
+
+        REQUIRE(table.getSize() == 2);
+        REQUIRE(table["key1"] == "value1");
+        REQUIRE(table["key2"] == "value2");
+
+        table["key1"] = "updated";
+        REQUIRE(table["key1"] == "updated");
+    }
+
+    SECTION("Константный оператор []")
+    {
+        table["key"] = "value";
+        const DoubleHashTable& constTable = table;
+
+        REQUIRE(constTable["key"] == "value");
+        REQUIRE_THROWS_AS(constTable["nonexistent"], out_of_range);
+    }
+}
+
+#endif  // CATCH_TEST
+
+// ==================== BOOST TEST ФРЕЙМВОРК ====================
+
+#ifdef BOOST_TEST
+
+#define BOOST_TEST_MODULE DoubleHashTableTest
+#include <boost/test/unit_test.hpp>
+
+BOOST_AUTO_TEST_SUITE(DoubleHashTableSuite)
+
+BOOST_AUTO_TEST_CASE(ConstructorTest)
+{
+    DoubleHashTable table;
+    BOOST_CHECK_EQUAL(table.getSize(), 0);
+    BOOST_CHECK_EQUAL(table.getCapacity(), 101);
+    BOOST_CHECK_EQUAL(table.getLoadFactor(), 0.0);
+
+    DoubleHashTable table2(200);
+    BOOST_CHECK_GE(table2.getCapacity(), 200);
+
+    BOOST_CHECK_THROW(DoubleHashTable(0), invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(InsertSearchTest)
+{
+    DoubleHashTable table;
+
+    table.insert("key1", "value1");
+    table.insert("key2", "value2");
+    table.insert("key3", "value3");
+
+    BOOST_CHECK_EQUAL(table.getSize(), 3);
+
+    string value;
+    BOOST_CHECK(table.search("key1", value));
+    BOOST_CHECK_EQUAL(value, "value1");
+
+    BOOST_CHECK(table.search("key2", value));
+    BOOST_CHECK_EQUAL(value, "value2");
+
+    BOOST_CHECK(!table.search("key4", value));
+}
+
+BOOST_AUTO_TEST_CASE(RemoveTest)
+{
+    DoubleHashTable table;
+
+    for (int i = 0; i < 20; ++i)
+    {
+        table.insert("key" + to_string(i), "value");
+    }
+
+    BOOST_CHECK_EQUAL(table.getSize(), 20);
+
+    table.remove("key5");
+    table.remove("key10");
+    table.remove("key15");
+
+    BOOST_CHECK_EQUAL(table.getSize(), 17);
+    BOOST_CHECK(!table.contains("key5"));
+    BOOST_CHECK(!table.contains("key10"));
+    BOOST_CHECK(table.contains("key0"));
+    BOOST_CHECK(table.contains("key19"));
+}
+
+BOOST_AUTO_TEST_CASE(CopyTest)
+{
+    DoubleHashTable table1;
+
+    for (int i = 0; i < 10; ++i)
+    {
+        table1.insert("key" + to_string(i), "value" + to_string(i));
+    }
+
+    // Конструктор копирования
+    DoubleHashTable table2 = table1;
+    BOOST_CHECK_EQUAL(table2.getSize(), 10);
+    BOOST_CHECK_EQUAL(table2.getCapacity(), table1.getCapacity());
+
+    // Оператор присваивания
+    DoubleHashTable table3;
+    table3 = table1;
+    BOOST_CHECK_EQUAL(table3.getSize(), 10);
+
+    // Проверка независимости
+    table1.remove("key0");
+    BOOST_CHECK_EQUAL(table1.getSize(), 9);
+    BOOST_CHECK_EQUAL(table2.getSize(), 10);
+    BOOST_CHECK(table2.contains("key0"));
+}
+
+BOOST_AUTO_TEST_CASE(FileIOTest)
+{
+    DoubleHashTable table;
+
+    for (int i = 0; i < 5; ++i)
+    {
+        table.insert("test_key" + to_string(i), "test_value" + to_string(i));
+    }
+
+    const string textFile = "boost_test.txt";
+    const string binaryFile = "boost_test.bin";
+
+    // Текстовые файлы
+    table.saveToTextFile(textFile);
+
+    DoubleHashTable tableFromText;
+    tableFromText.loadFromTextFile(textFile);
+
+    BOOST_CHECK_EQUAL(tableFromText.getSize(), 5);
+
+    // Бинарные файлы
+    table.saveToBinaryFile(binaryFile);
+
+    DoubleHashTable tableFromBinary;
+    tableFromBinary.loadFromBinaryFile(binaryFile);
+
+    BOOST_CHECK_EQUAL(tableFromBinary.getSize(), 5);
+
+    // Проверка содержимого
+    for (int i = 0; i < 5; ++i)
+    {
+        string key = "test_key" + to_string(i);
+        BOOST_CHECK(tableFromText.contains(key));
+        BOOST_CHECK(tableFromBinary.contains(key));
+    }
+
+    // Очистка
+    remove(textFile.c_str());
+    remove(binaryFile.c_str());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+#endif  // BOOST_TEST
+
+// ==================== БЕНЧМАРКИ ====================
+
+// Бенчмарки для измерения производительности
+void benchmarkInsert(int numElements)
+{
+    DoubleHashTable table;
+    auto start = chrono::high_resolution_clock::now();
+
+    for (int i = 0; i < numElements; ++i)
+    {
+        string key = "key_" + to_string(i) + "_" + generateRandomString(5);
+        string value = "value_" + to_string(i) + "_" + generateRandomString(10);
+        table.insert(key, value);
+    }
+
+    auto end = chrono::high_resolution_clock::now();
+    auto duration = chrono::duration_cast<chrono::milliseconds>(end - start);
+
+    cout << "Benchmark Insert " << numElements << " elements: " << duration.count() << " ms"
+         << endl;
+    cout << "  Final size: " << table.getSize() << endl;
+    cout << "  Final capacity: " << table.getCapacity() << endl;
+    cout << "  Load factor: " << table.getLoadFactor() << endl;
+}
+
+void benchmarkSearch(int numElements, int searchCount)
+{
+    DoubleHashTable table;
+
+    // Заполняем таблицу
+    for (int i = 0; i < numElements; ++i)
+    {
+        table.insert("bench_key" + to_string(i), "bench_value" + to_string(i));
+    }
+
+    // Поиск существующих элементов
+    auto start = chrono::high_resolution_clock::now();
+
+    string value;
+    int found = 0;
+    for (int i = 0; i < searchCount; ++i)
+    {
+        int index = i % numElements;
+        if (table.search("bench_key" + to_string(index), value))
+        {
+            found++;
+        }
+    }
+
+    auto end = chrono::high_resolution_clock::now();
+    auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+
+    cout << "Benchmark Search (" << searchCount << " searches): " << duration.count() << " μs"
+         << endl;
+    cout << "  Elements found: " << found << "/" << searchCount << endl;
+    cout << "  Average time per search: " << duration.count() / (double)searchCount << " μs"
+         << endl;
+}
+
+void benchmarkRemove(int numElements)
+{
+    DoubleHashTable table;
+
+    // Заполняем таблицу
+    for (int i = 0; i < numElements; ++i)
+    {
+        table.insert("remove_key" + to_string(i), "value");
+    }
+
+    auto start = chrono::high_resolution_clock::now();
+
+    // Удаляем все элементы
+    for (int i = 0; i < numElements; ++i)
+    {
+        table.remove("remove_key" + to_string(i));
+    }
+
+    auto end = chrono::high_resolution_clock::now();
+    auto duration = chrono::duration_cast<chrono::milliseconds>(end - start);
+
+    cout << "Benchmark Remove " << numElements << " elements: " << duration.count() << " ms"
+         << endl;
+    cout << "  Final size: " << table.getSize() << endl;
+}
+
+void benchmarkCollisions(int numElements)
+{
+    DoubleHashTable table(100);  // Маленькая capacity для увеличения коллизий
+
+    auto start = chrono::high_resolution_clock::now();
+
+    // Используем ключи, которые могут вызывать коллизии
+    for (int i = 0; i < numElements; ++i)
+    {
+        string key = "key" + to_string(i % 10);  // Только 10 уникальных ключей
+        table.insert(key + "_" + to_string(i), "value" + to_string(i));
+    }
+
+    auto end = chrono::high_resolution_clock::now();
+    auto duration = chrono::duration_cast<chrono::milliseconds>(end - start);
+
+    cout << "Benchmark with Collisions (" << numElements << " inserts): " << duration.count()
+         << " ms" << endl;
+    cout << "  Unique keys: 10, Total inserts: " << numElements << endl;
+    cout << "  Final load factor: " << table.getLoadFactor() << endl;
+}
+
+void runAllBenchmarks()
+{
+    cout << "\n=============== БЕНЧМАРКИ ПРОИЗВОДИТЕЛЬНОСТИ ===============" << endl;
+
+    cout << "\n1. Тест вставки элементов:" << endl;
+    benchmarkInsert(1000);
+    benchmarkInsert(10000);
+    benchmarkInsert(50000);
+
+    cout << "\n2. Тест поиска элементов:" << endl;
+    benchmarkSearch(10000, 1000);
+    benchmarkSearch(10000, 10000);
+
+    cout << "\n3. Тест удаления элементов:" << endl;
+    benchmarkRemove(1000);
+    benchmarkRemove(10000);
+
+    cout << "\n4. Тест обработки коллизий:" << endl;
+    benchmarkCollisions(1000);
+    benchmarkCollisions(5000);
+
+    cout << "\n======================================================" << endl;
+}
+
+
+bool init_unit_test();
+
+
+// ==================== ОСНОВНАЯ ФУНКЦИЯ ====================
+
+int main(int argc, char** argv)
+{
+    // Если запуск с параметром --benchmark, выполняем только бенчмарки
+    for (int i = 1; i < argc; ++i)
+    {
+        if (string(argv[i]) == "--benchmark")
+        {
+            runAllBenchmarks();
+            return 0;
+        }
+    }
+
+// Иначе запускаем Google Test
+#ifdef GTEST_TEST
+    testing::InitGoogleTest(&argc, argv);
+
+    // Запускаем бенчмарки перед тестами
+    cout << "Запуск бенчмарков..." << endl;
+    runAllBenchmarks();
+
+    cout << "\nЗапуск тестов..." << endl;
+    return RUN_ALL_TESTS();
+#endif
+
+    // Для Catch2 и Boost тесты запускаются автоматически
+    cout << "Используйте соответствующий фреймворк для запуска тестов." << endl;
+    cout << "Для запуска бенчмарков: " << argv[0] << " --benchmark" << endl;
+
+    return 0;
+}
+
+// Функция для инициализации Boost.Test
+bool init_unit_test()
+{
+    return true;
+
+// Функция для инициализации Boost.Test (правильная сигнатура)
+boost::unit_test::test_suite* init_unit_test_suite(int argc, char* argv[])
+{
+    return nullptr;  // Boost сам создаст test suite
+}
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test_suite, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}

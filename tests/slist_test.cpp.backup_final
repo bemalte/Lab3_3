@@ -1,0 +1,878 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE 
+#define BOOST_TEST_MODULE SinglyLinkedListTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../SinglyLinkedList.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <chrono>
+#include <cstring>
+#include <random>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Бенчмарк: добавление элементов в начало
+void benchmarkPushFront(int numElements = 100000)
+{
+    Timer timer("pushFront " + to_string(numElements) + " элементов");
+    SinglyLinkedList list;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushFront("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << list.getSize() << endl;
+}
+
+// Бенчмарк: добавление элементов в конец
+void benchmarkPushBack(int numElements = 100000)
+{
+    Timer timer("pushBack " + to_string(numElements) + " элементов");
+    SinglyLinkedList list;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << list.getSize() << endl;
+}
+
+// Бенчмарк: вставка в середину
+void benchmarkInsertMiddle(int numElements = 10000)
+{
+    Timer timer("Вставка в середину " + to_string(numElements) + " элементов");
+    SinglyLinkedList list;
+
+    // Сначала заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Исходный_" + to_string(i));
+    }
+
+    // Вставка в середину
+    for (int i = 0; i < 1000; i++)
+    {
+        list.pushAfter(list.getSize() / 2, "Вставленный_" + to_string(i));
+    }
+}
+
+// Бенчмарк: удаление элементов
+void benchmarkPopOperations(int numElements = 50000)
+{
+    Timer timer("Удаление " + to_string(numElements / 2) + " элементов");
+    SinglyLinkedList list;
+
+    // Заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Для удаления_" + to_string(i));
+    }
+
+    // Удаляем с начала
+    for (int i = 0; i < numElements / 4; i++)
+    {
+        list.popFront();
+    }
+
+    // Удаляем с конца
+    for (int i = 0; i < numElements / 4; i++)
+    {
+        list.popBack();
+    }
+}
+
+// Бенчмарк: поиск элементов
+void benchmarkSearchOperations(int numElements = 50000)
+{
+    Timer timer("Поиск в списке из " + to_string(numElements) + " элементов");
+    SinglyLinkedList list;
+
+    // Заполним список
+    for (int i = 0; i < numElements; i++)
+    {
+        list.pushBack("Элемент_" + to_string(i % 1000));  // Повторяющиеся значения
+    }
+
+    // Поиск по значению
+    vector<int> indices = list.findValue("Элемент_500");
+    cout << "  Найдено вхождений 'Элемент_500': " << indices.size() << endl;
+
+    // Поиск по индексу
+    string value = list.findByIndex(numElements / 2);
+    cout << "  Элемент в середине: " << value << endl;
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        SinglyLinkedList list;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            list.pushBack(to_string(i * 10));  // Числа для бинарной сериализации
+        }
+
+        list.saveToBinaryFile("benchmark_list.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        SinglyLinkedList list;
+        list.loadFromBinaryFile("benchmark_list.bin");
+
+        // Проверяем целостность
+        if (list.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    {
+        Timer timer("Текстовая сериализация " + to_string(numElements) + " элементов");
+        SinglyLinkedList list;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            list.pushBack("Текстовый_элемент_" + to_string(i));
+        }
+
+        list.saveToTextFile("benchmark_list.txt");
+    }
+
+    {
+        Timer timer("Текстовая десериализация " + to_string(numElements) + " элементов");
+        SinglyLinkedList list;
+        list.loadFromTextFile("benchmark_list.txt");
+
+        if (list.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временные файлы
+    remove("benchmark_list.bin");
+    remove("benchmark_list.txt");
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ДЛЯ SINGLYLINKEDLIST ==========\n" << endl;
+
+    benchmarkPushFront(100000);
+    benchmarkPushBack(100000);
+    benchmarkInsertMiddle(10000);
+    benchmarkPopOperations(50000);
+    benchmarkSearchOperations(50000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов и деструктора
+TEST(SinglyLinkedListTest, ConstructorsAndDestructor)
+{
+    // Конструктор по умолчанию
+    SinglyLinkedList list1;
+    EXPECT_EQ(list1.getSize(), 0);
+    EXPECT_TRUE(list1.isEmpty());
+
+    // Добавляем элементы
+    list1.pushBack("Первый");
+    list1.pushBack("Второй");
+
+    // Конструктор копирования
+    SinglyLinkedList list2(list1);
+    EXPECT_EQ(list2.getSize(), 2);
+    EXPECT_EQ(list2.findByIndex(0), "Первый");
+    EXPECT_EQ(list2.findByIndex(1), "Второй");
+
+    // Оператор присваивания
+    SinglyLinkedList list3;
+    list3 = list1;
+    EXPECT_EQ(list3.getSize(), 2);
+    EXPECT_EQ(list3.findByIndex(0), "Первый");
+
+    // Самоприсваивание
+    list3 = list3;
+    EXPECT_EQ(list3.getSize(), 2);
+}
+
+// Тест добавления элементов
+TEST(SinglyLinkedListTest, PushOperations)
+{
+    SinglyLinkedList list;
+
+    // Добавление в начало
+    list.pushFront("Второй");
+    list.pushFront("Первый");
+
+    EXPECT_EQ(list.getSize(), 2);
+    EXPECT_EQ(list.getFront(), "Первый");
+    EXPECT_EQ(list.getBack(), "Второй");
+
+    // Добавление в конец
+    list.pushBack("Третий");
+    EXPECT_EQ(list.getSize(), 3);
+    EXPECT_EQ(list.getBack(), "Третий");
+
+    // Добавление после индекса
+    list.pushAfter(1, "Между вторым и третьим");
+    EXPECT_EQ(list.getSize(), 4);
+    EXPECT_EQ(list.findByIndex(2), "Между вторым и третьим");
+
+    // Добавление перед индексом
+    list.pushBefore(0, "Новый первый");
+    EXPECT_EQ(list.getSize(), 5);
+    EXPECT_EQ(list.getFront(), "Новый первый");
+}
+
+// Тест удаления элементов
+TEST(SinglyLinkedListTest, PopOperations)
+{
+    SinglyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 5; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(list.getSize(), 5);
+
+    // Удаление из начала
+    list.popFront();
+    EXPECT_EQ(list.getSize(), 4);
+    EXPECT_EQ(list.getFront(), "Элемент 1");
+
+    // Удаление из конца
+    list.popBack();
+    EXPECT_EQ(list.getSize(), 3);
+    EXPECT_EQ(list.getBack(), "Элемент 3");
+
+    // Удаление по индексу
+    list.popAtIndex(1);
+    EXPECT_EQ(list.getSize(), 2);
+    EXPECT_EQ(list.findByIndex(1), "Элемент 3");
+
+    // Удаление после индекса
+    list.pushBack("Дополнительный");
+    list.pushBack("Еще один");
+    list.popAfter(1);
+    EXPECT_EQ(list.getSize(), 3);
+
+    // Удаление перед индексом
+    list.popBefore(2);
+    EXPECT_EQ(list.getSize(), 2);
+
+    // Удаление по значению
+    list.pushBack("Удалить");
+    list.pushBack("Удалить");
+    list.removeByValue("Удалить");
+    EXPECT_EQ(list.getSize(), 2);  // Остались только первые 2 элемента
+}
+
+// Тест доступа к элементам
+TEST(SinglyLinkedListTest, AccessOperations)
+{
+    SinglyLinkedList list;
+
+    list.pushBack("Один");
+    list.pushBack("Два");
+    list.pushBack("Три");
+
+    // Метод findByIndex
+    EXPECT_EQ(list.findByIndex(0), "Один");
+    EXPECT_EQ(list.findByIndex(1), "Два");
+    EXPECT_EQ(list.findByIndex(2), "Три");
+
+    // Методы getFront и getBack
+    EXPECT_EQ(list.getFront(), "Один");
+    EXPECT_EQ(list.getBack(), "Три");
+
+    // Поиск по значению
+    vector<int> indices = list.findValue("Два");
+    EXPECT_EQ(indices.size(), 1);
+    EXPECT_EQ(indices[0], 1);
+
+    // Поиск несуществующего значения
+    indices = list.findValue("Четыре");
+    EXPECT_TRUE(indices.empty());
+
+    // Проверка исключений
+    EXPECT_THROW(list.findByIndex(-1), out_of_range);
+    EXPECT_THROW(list.findByIndex(10), out_of_range);
+    EXPECT_THROW(list.getFront(), out_of_range);  // После очистки
+}
+
+// Тест исключений
+TEST(SinglyLinkedListTest, Exceptions)
+{
+    SinglyLinkedList list;
+
+    // Проверка исключений для пустого списка
+    EXPECT_THROW(list.popFront(), out_of_range);
+    EXPECT_THROW(list.popBack(), out_of_range);
+    EXPECT_THROW(list.getFront(), out_of_range);
+    EXPECT_THROW(list.getBack(), out_of_range);
+
+    // Добавляем один элемент
+    list.pushBack("Единственный");
+
+    // Проверка неверных индексов
+    EXPECT_THROW(list.pushAfter(5, "Ошибка"), out_of_range);
+    EXPECT_THROW(list.pushBefore(5, "Ошибка"), out_of_range);
+    EXPECT_THROW(list.popAtIndex(5), out_of_range);
+    EXPECT_THROW(list.popAfter(5), out_of_range);
+    EXPECT_THROW(list.popBefore(0), out_of_range);
+    EXPECT_THROW(list.popBefore(5), out_of_range);
+
+    // Для списка из одного элемента
+    EXPECT_THROW(list.popAfter(0), out_of_range);
+    EXPECT_THROW(list.popBefore(0), out_of_range);
+}
+
+// Тест очистки и состояния
+TEST(SinglyLinkedListTest, ClearAndState)
+{
+    SinglyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 10; i++)
+    {
+        list.pushBack("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(list.getSize(), 10);
+    EXPECT_FALSE(list.isEmpty());
+
+    // Очищаем
+    list.clear();
+    EXPECT_EQ(list.getSize(), 0);
+    EXPECT_TRUE(list.isEmpty());
+
+    // После очистки можно снова добавлять
+    list.pushFront("Новый");
+    EXPECT_EQ(list.getSize(), 1);
+    EXPECT_FALSE(list.isEmpty());
+}
+
+// Тест сериализации в текстовый файл
+TEST(SinglyLinkedListTest, TextSerialization)
+{
+    SinglyLinkedList list1;
+    list1.pushBack("Первая строка");
+    list1.pushBack("Вторая строка\nс переносом");
+    list1.pushBack("Третья строка");
+
+    // Сохраняем в файл
+    list1.saveToTextFile("test_list.txt");
+
+    // Загружаем в другой список
+    SinglyLinkedList list2;
+    list2.loadFromTextFile("test_list.txt");
+
+    // Проверяем целостность
+    EXPECT_EQ(list2.getSize(), 3);
+    EXPECT_EQ(list2.findByIndex(0), "Первая строка");
+    EXPECT_EQ(list2.findByIndex(1), "Вторая строка\nс переносом");
+    EXPECT_EQ(list2.findByIndex(2), "Третья строка");
+
+    // Очищаем файл
+    remove("test_list.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(SinglyLinkedListTest, BinarySerialization)
+{
+    SinglyLinkedList list1;
+    list1.pushBack("100");
+    list1.pushBack("200");
+    list1.pushBack("300");
+
+    // Сохраняем в бинарный файл
+    list1.saveToBinaryFile("test_list.bin");
+
+    // Загружаем в другой список
+    SinglyLinkedList list2;
+    list2.loadFromBinaryFile("test_list.bin");
+
+    // Проверяем целостность (числа преобразуются в строки)
+    EXPECT_EQ(list2.getSize(), 3);
+    EXPECT_EQ(list2.findByIndex(0), "100");
+    EXPECT_EQ(list2.findByIndex(1), "200");
+    EXPECT_EQ(list2.findByIndex(2), "300");
+
+    // Очищаем файл
+    remove("test_list.bin");
+}
+
+// Тест вывода
+TEST(SinglyLinkedListTest, PrintOperations)
+{
+    SinglyLinkedList list;
+
+    list.pushBack("A");
+    list.pushBack("B");
+    list.pushBack("C");
+
+    // Проверяем, что функции не падают
+    EXPECT_NO_THROW(list.printForward());
+    EXPECT_NO_THROW(list.printReverse());
+    EXPECT_NO_THROW(list.printDetails());
+
+    // Для пустого списка
+    SinglyLinkedList emptyList;
+    EXPECT_NO_THROW(emptyList.printForward());
+    EXPECT_NO_THROW(emptyList.printReverse());
+    EXPECT_NO_THROW(emptyList.printDetails());
+}
+
+// Тест сложных сценариев
+TEST(SinglyLinkedListTest, ComplexScenarios)
+{
+    // Сценарий 1: Множественное удаление по значению
+    SinglyLinkedList list1;
+    list1.pushBack("A");
+    list1.pushBack("B");
+    list1.pushBack("A");
+    list1.pushBack("C");
+    list1.pushBack("A");
+
+    list1.removeByValue("A");
+    EXPECT_EQ(list1.getSize(), 2);
+    EXPECT_EQ(list1.findByIndex(0), "B");
+    EXPECT_EQ(list1.findByIndex(1), "C");
+
+    // Сценарий 2: Удаление всех элементов
+    list1.clear();
+    list1.pushBack("Один");
+    list1.popFront();
+    EXPECT_TRUE(list1.isEmpty());
+
+    // Сценарий 3: Цепочка операций
+    SinglyLinkedList list2;
+    for (int i = 0; i < 100; i++)
+    {
+        list2.pushBack(to_string(i));
+    }
+
+    // Удаляем каждый второй элемент
+    for (int i = 0; i < 50; i++)
+    {
+        list2.popAtIndex(i);
+    }
+
+    EXPECT_EQ(list2.getSize(), 50);
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты
+TEST_CASE("Catch2: Базовые операции с SinglyLinkedList", "[singlylinkedlist]")
+{
+    SinglyLinkedList list;
+
+    SECTION("Добавление элементов")
+    {
+        list.pushFront("Тест1");
+        REQUIRE(list.getSize() == 1);
+        REQUIRE(list.getFront() == "Тест1");
+
+        list.pushBack("Тест2");
+        REQUIRE(list.getSize() == 2);
+        REQUIRE(list.getBack() == "Тест2");
+
+        list.pushAfter(0, "Вставлен");
+        REQUIRE(list.getSize() == 3);
+        REQUIRE(list.findByIndex(1) == "Вставлен");
+    }
+
+    SECTION("Удаление элементов")
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            list.pushBack(to_string(i));
+        }
+
+        list.popFront();
+        REQUIRE(list.getSize() == 4);
+        REQUIRE(list.getFront() == "1");
+
+        list.popBack();
+        REQUIRE(list.getSize() == 3);
+        REQUIRE(list.getBack() == "3");
+
+        list.popAtIndex(1);
+        REQUIRE(list.getSize() == 2);
+        REQUIRE(list.findByIndex(1) == "3");
+    }
+
+    SECTION("Исключения при неверных операциях")
+    {
+        REQUIRE_THROWS_AS(list.popFront(), out_of_range);
+        REQUIRE_THROWS_AS(list.findByIndex(0), out_of_range);
+
+        list.pushBack("один");
+        REQUIRE_THROWS_AS(list.pushAfter(5, "ошибка"), out_of_range);
+        REQUIRE_THROWS_AS(list.popAfter(0), out_of_range);
+    }
+
+    SECTION("Копирование и присваивание")
+    {
+        list.pushBack("оригинал");
+        SinglyLinkedList copy = list;
+
+        REQUIRE(copy.getSize() == 1);
+        REQUIRE(copy.getFront() == "оригинал");
+
+        list.pushBack("новый");
+        REQUIRE(copy.getSize() == 1);  // Копия не должна измениться
+    }
+}
+
+TEST_CASE("Catch2: Поиск и удаление по значению", "[singlylinkedlist][search]")
+{
+    SinglyLinkedList list;
+
+    SECTION("Поиск одиночного значения")
+    {
+        list.pushBack("найти");
+        list.pushBack("пропустить");
+        list.pushBack("найти");
+
+        vector<int> indices = list.findValue("найти");
+        REQUIRE(indices.size() == 2);
+        REQUIRE(indices[0] == 0);
+        REQUIRE(indices[1] == 2);
+    }
+
+    SECTION("Удаление по значению")
+    {
+        list.pushBack("удалить");
+        list.pushBack("оставить");
+        list.pushBack("удалить");
+        list.pushBack("удалить");
+
+        list.removeByValue("удалить");
+        REQUIRE(list.getSize() == 1);
+        REQUIRE(list.getFront() == "оставить");
+    }
+}
+
+TEST_CASE("Catch2: Сериализация SinglyLinkedList", "[singlylinkedlist][serialization]")
+{
+    SinglyLinkedList list;
+
+    SECTION("Текстовая сериализация")
+    {
+        list.pushBack("Строка 1");
+        list.pushBack("Строка 2");
+
+        list.saveToTextFile("catch_test.txt");
+
+        SinglyLinkedList loaded;
+        loaded.loadFromTextFile("catch_test.txt");
+
+        REQUIRE(loaded.getSize() == 2);
+        REQUIRE(loaded.findByIndex(0) == "Строка 1");
+        REQUIRE(loaded.findByIndex(1) == "Строка 2");
+
+        remove("catch_test.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        list.pushBack("123");
+        list.pushBack("456");
+
+        list.saveToBinaryFile("catch_test.bin");
+
+        SinglyLinkedList loaded;
+        loaded.loadFromBinaryFile("catch_test.bin");
+
+        REQUIRE(loaded.getSize() == 2);
+        REQUIRE(loaded.findByIndex(0) == "123");
+        REQUIRE(loaded.findByIndex(1) == "456");
+
+        remove("catch_test.bin");
+    }
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(SinglyLinkedListTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestBasicOperations)
+{
+    SinglyLinkedList list;
+
+    // Проверка начального состояния
+    BOOST_CHECK_EQUAL(list.getSize(), 0);
+    BOOST_CHECK(list.isEmpty());
+
+    // Добавление элементов
+    list.pushFront("первый");
+    BOOST_CHECK_EQUAL(list.getSize(), 1);
+    BOOST_CHECK_EQUAL(list.getFront(), "первый");
+    BOOST_CHECK_EQUAL(list.getBack(), "первый");
+
+    list.pushBack("второй");
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+    BOOST_CHECK_EQUAL(list.getFront(), "первый");
+    BOOST_CHECK_EQUAL(list.getBack(), "второй");
+}
+
+BOOST_AUTO_TEST_CASE(TestInsertOperations)
+{
+    SinglyLinkedList list;
+
+    // Заполняем список
+    for (int i = 0; i < 3; i++)
+    {
+        list.pushBack(to_string(i));
+    }
+
+    // Вставка после
+    list.pushAfter(0, "вставлен");
+    BOOST_CHECK_EQUAL(list.getSize(), 4);
+    BOOST_CHECK_EQUAL(list.findByIndex(1), "вставлен");
+
+    // Вставка перед
+    list.pushBefore(0, "новый первый");
+    BOOST_CHECK_EQUAL(list.getSize(), 5);
+    BOOST_CHECK_EQUAL(list.getFront(), "новый первый");
+}
+
+BOOST_AUTO_TEST_CASE(TestDeleteOperations)
+{
+    SinglyLinkedList list;
+
+    // Заполняем список
+    list.pushBack("A");
+    list.pushBack("B");
+    list.pushBack("C");
+    list.pushBack("D");
+
+    // Удаляем разные элементы
+    list.popFront();
+    BOOST_CHECK_EQUAL(list.getSize(), 3);
+    BOOST_CHECK_EQUAL(list.getFront(), "B");
+
+    list.popBack();
+    BOOST_CHECK_EQUAL(list.getSize(), 2);
+    BOOST_CHECK_EQUAL(list.getBack(), "C");
+
+    list.popAtIndex(0);
+    BOOST_CHECK_EQUAL(list.getSize(), 1);
+    BOOST_CHECK_EQUAL(list.getFront(), "C");
+}
+
+BOOST_AUTO_TEST_CASE(TestSearchOperations)
+{
+    SinglyLinkedList list;
+
+    list.pushBack("поиск");
+    list.pushBack("текст");
+    list.pushBack("поиск");
+    list.pushBack("данные");
+
+    // Поиск по значению
+    vector<int> indices = list.findValue("поиск");
+    BOOST_CHECK_EQUAL(indices.size(), 2);
+    BOOST_CHECK_EQUAL(indices[0], 0);
+    BOOST_CHECK_EQUAL(indices[1], 2);
+
+    // Поиск по индексу
+    BOOST_CHECK_EQUAL(list.findByIndex(1), "текст");
+
+    // Проверка исключений
+    BOOST_CHECK_THROW(list.findByIndex(10), out_of_range);
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    SinglyLinkedList list;
+    list.pushBack("boost тест");
+    list.pushBack("сериализация");
+
+    // Тест бинарной сериализации
+    list.saveToBinaryFile("boost_test.bin");
+
+    SinglyLinkedList loaded;
+    loaded.loadFromBinaryFile("boost_test.bin");
+
+    BOOST_CHECK_EQUAL(loaded.getSize(), 2);
+    BOOST_CHECK_EQUAL(loaded.findByIndex(0), "boost тест");
+    BOOST_CHECK_EQUAL(loaded.findByIndex(1), "сериализация");
+
+    remove("boost_test.bin");
+}
+
+BOOST_AUTO_TEST_CASE(TestEdgeCases)
+{
+    // Пустой список
+    SinglyLinkedList emptyList;
+    BOOST_CHECK_THROW(emptyList.popFront(), out_of_range);
+    BOOST_CHECK_THROW(emptyList.getFront(), out_of_range);
+
+    // Список с одним элементом
+    SinglyLinkedList singleList;
+    singleList.pushBack("один");
+
+    BOOST_CHECK_THROW(singleList.popAfter(0), out_of_range);
+    BOOST_CHECK_THROW(singleList.popBefore(0), out_of_range);
+
+    singleList.popFront();
+    BOOST_CHECK(singleList.isEmpty());
+
+    // Очистка и повторное использование
+    SinglyLinkedList reusableList;
+    for (int i = 0; i < 10; i++)
+    {
+        reusableList.pushBack(to_string(i));
+    }
+
+    reusableList.clear();
+    BOOST_CHECK(reusableList.isEmpty());
+
+    reusableList.pushFront("восстановлен");
+    BOOST_CHECK_EQUAL(reusableList.getSize(), 1);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+bool init_unit_test();
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов класса SinglyLinkedList" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}
+
+bool init_unit_test()
+{
+    return true;
+
+// Функция для инициализации Boost.Test (правильная сигнатура)
+boost::unit_test::test_suite* init_unit_test_suite(int argc, char* argv[])
+{
+    return nullptr;  // Boost сам создаст test suite
+}
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test_suite, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}

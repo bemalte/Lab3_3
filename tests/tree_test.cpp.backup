@@ -1,0 +1,1304 @@
+// tests/binary_search_tree_test.cpp
+// Тестирование класса BinarySearchTree с использованием Google Test, Catch2 и Boost.Test
+// Для компиляции необходимо установить соответствующие библиотеки
+
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE BinarySearchTreeTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../tree.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <random>
+#include <set>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Генератор случайных чисел
+int getRandomNumber(int min, int max)
+{
+    static random_device rd;
+    static mt19937 gen(rd());
+    uniform_int_distribution<> distrib(min, max);
+    return distrib(gen);
+}
+
+// Бенчмарк: вставка элементов в дерево
+void benchmarkInsert(int numElements = 100000)
+{
+    Timer timer("insert " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        bst.insert(getRandomNumber(1, numElements * 10));
+    }
+
+    cout << "  Финальный размер: " << bst.getSize() << endl;
+    cout << "  Высота дерева: " << bst.getHeight() << endl;
+}
+
+// Бенчмарк: сбалансированная вставка (последовательные числа)
+void benchmarkBalancedInsert(int numElements = 50000)
+{
+    Timer timer("сбалансированная insert " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+    vector<int> numbers;
+
+    for (int i = 1; i <= numElements; i++)
+    {
+        numbers.push_back(i);
+    }
+
+    // Перемешиваем для создания более сбалансированного дерева
+    shuffle(numbers.begin(), numbers.end(), default_random_engine(random_device()()));
+
+    for (int num : numbers)
+    {
+        bst.insert(num);
+    }
+
+    cout << "  Финальный размер: " << bst.getSize() << endl;
+    cout << "  Высота дерева: " << bst.getHeight() << endl;
+    cout << "  Сбалансировано: " << (bst.isBalanced() ? "ДА" : "НЕТ") << endl;
+}
+
+// Бенчмарк: поиск элементов
+void benchmarkSearch(int numElements = 100000, int searchOperations = 10000)
+{
+    Timer timer("поиск в дереве из " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+    vector<int> numbers;
+
+    // Заполняем дерево
+    for (int i = 0; i < numElements; i++)
+    {
+        int num = getRandomNumber(1, numElements * 10);
+        numbers.push_back(num);
+        bst.insert(num);
+    }
+
+    // Выполняем поиски
+    int foundCount = 0;
+    for (int i = 0; i < searchOperations; i++)
+    {
+        int target = numbers[getRandomNumber(0, numbers.size() - 1)];
+        if (bst.search(target))
+        {
+            foundCount++;
+        }
+    }
+
+    cout << "  Найдено элементов: " << foundCount << " из " << searchOperations << endl;
+}
+
+// Бенчмарк: удаление элементов
+void benchmarkRemove(int numElements = 50000, int removeOperations = 10000)
+{
+    Timer timer("удаление из дерева из " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+    vector<int> numbers;
+
+    // Заполняем дерево
+    for (int i = 0; i < numElements; i++)
+    {
+        int num = getRandomNumber(1, numElements * 10);
+        numbers.push_back(num);
+        bst.insert(num);
+    }
+
+    int initialSize = bst.getSize();
+
+    // Удаляем случайные элементы
+    for (int i = 0; i < removeOperations && i < numbers.size(); i++)
+    {
+        int target = numbers[i];
+        bst.remove(target);
+    }
+
+    cout << "  Исходный размер: " << initialSize << endl;
+    cout << "  Финальный размер: " << bst.getSize() << endl;
+}
+
+// Бенчмарк: обходы дерева
+void benchmarkTraversals(int numElements = 50000)
+{
+    Timer timer("создание дерева из " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        bst.insert(getRandomNumber(1, numElements * 10));
+    }
+
+    {
+        Timer inorderTimer("  inorder обход");
+        // Для избежания вывода в консоль используем строковый поток
+        stringstream ss;
+        streambuf* old = cout.rdbuf(ss.rdbuf());
+        bst.printInorder();
+        cout.rdbuf(old);
+    }
+
+    {
+        Timer preorderTimer("  preorder обход");
+        stringstream ss;
+        streambuf* old = cout.rdbuf(ss.rdbuf());
+        bst.printPreorder();
+        cout.rdbuf(old);
+    }
+
+    {
+        Timer postorderTimer("  postorder обход");
+        stringstream ss;
+        streambuf* old = cout.rdbuf(ss.rdbuf());
+        bst.printPostorder();
+        cout.rdbuf(old);
+    }
+
+    {
+        Timer levelorderTimer("  level-order обход");
+        stringstream ss;
+        streambuf* old = cout.rdbuf(ss.rdbuf());
+        bst.printLevelOrder();
+        cout.rdbuf(old);
+    }
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        BinarySearchTree bst;
+
+        // Создаем более сбалансированное дерево для тестирования
+        vector<int> numbers;
+        for (int i = 1; i <= numElements; i++)
+        {
+            numbers.push_back(i);
+        }
+        shuffle(numbers.begin(), numbers.end(), default_random_engine(random_device()()));
+
+        for (int num : numbers)
+        {
+            bst.insert(num);
+        }
+
+        bst.saveToBinaryFile("benchmark_bst.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        BinarySearchTree bst;
+        bst.loadFromBinaryFile("benchmark_bst.bin");
+
+        if (bst.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+
+        // Проверяем структуру
+        cout << "  Высота после загрузки: " << bst.getHeight() << endl;
+        cout << "  Сбалансировано: " << (bst.isBalanced() ? "ДА" : "НЕТ") << endl;
+    }
+
+    {
+        Timer timer("Текстовая сериализация " + to_string(numElements) + " элементов");
+        BinarySearchTree bst;
+
+        vector<int> numbers;
+        for (int i = 1; i <= numElements; i++)
+        {
+            numbers.push_back(i);
+        }
+        shuffle(numbers.begin(), numbers.end(), default_random_engine(random_device()()));
+
+        for (int num : numbers)
+        {
+            bst.insert(num);
+        }
+
+        bst.saveToTextFile("benchmark_bst.txt");
+    }
+
+    {
+        Timer timer("Текстовая десериализация " + to_string(numElements) + " элементов");
+        BinarySearchTree bst;
+        bst.loadFromTextFile("benchmark_bst.txt");
+
+        if (bst.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временные файлы
+    remove("benchmark_bst.bin");
+    remove("benchmark_bst.txt");
+}
+
+// Бенчмарк: поиск min/max
+void benchmarkMinMax(int numElements = 100000)
+{
+    Timer timer("поиск min/max в дереве из " + to_string(numElements) + " элементов");
+    BinarySearchTree bst;
+    set<int> values;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        int num = getRandomNumber(1, numElements * 10);
+        values.insert(num);
+        bst.insert(num);
+    }
+
+    {
+        Timer minTimer("  поиск минимального");
+        int minVal = bst.findMin();
+        cout << "  Минимальное значение: " << minVal << endl;
+    }
+
+    {
+        Timer maxTimer("  поиск максимального");
+        int maxVal = bst.findMax();
+        cout << "  Максимальное значение: " << maxVal << endl;
+    }
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ДЛЯ BINARYSEARCHTREE ==========\n" << endl;
+
+    benchmarkInsert(100000);
+    benchmarkBalancedInsert(50000);
+    benchmarkSearch(100000, 10000);
+    benchmarkRemove(50000, 10000);
+    benchmarkTraversals(50000);
+    benchmarkMinMax(100000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов и деструктора
+TEST(BinarySearchTreeTest, ConstructorsAndDestructor)
+{
+    // Конструктор по умолчанию
+    BinarySearchTree bst1;
+    EXPECT_EQ(bst1.getSize(), 0);
+    EXPECT_TRUE(bst1.isEmpty());
+
+    // Добавляем элементы
+    bst1.insert(50);
+    bst1.insert(30);
+    bst1.insert(70);
+    EXPECT_EQ(bst1.getSize(), 3);
+
+    // Конструктор копирования
+    BinarySearchTree bst2(bst1);
+    EXPECT_EQ(bst2.getSize(), 3);
+    EXPECT_TRUE(bst2.search(50));
+    EXPECT_TRUE(bst2.search(30));
+    EXPECT_TRUE(bst2.search(70));
+
+    // Оператор присваивания
+    BinarySearchTree bst3;
+    bst3 = bst1;
+    EXPECT_EQ(bst3.getSize(), 3);
+    EXPECT_TRUE(bst3.search(50));
+
+    // Самоприсваивание
+    bst3 = bst3;
+    EXPECT_EQ(bst3.getSize(), 3);
+}
+
+// Тест вставки элементов
+TEST(BinarySearchTreeTest, InsertOperations)
+{
+    BinarySearchTree bst;
+
+    // Вставка в пустое дерево
+    bst.insert(50);
+    EXPECT_EQ(bst.getSize(), 1);
+    EXPECT_FALSE(bst.isEmpty());
+    EXPECT_TRUE(bst.search(50));
+
+    // Вставка меньшего элемента
+    bst.insert(30);
+    EXPECT_EQ(bst.getSize(), 2);
+    EXPECT_TRUE(bst.search(30));
+
+    // Вставка большего элемента
+    bst.insert(70);
+    EXPECT_EQ(bst.getSize(), 3);
+    EXPECT_TRUE(bst.search(70));
+
+    // Вставка дубликата (должно игнорироваться, т.к. дерево поиска)
+    bst.insert(50);
+    EXPECT_EQ(bst.getSize(), 4);  // В текущей реализации дубликаты добавляются
+
+    // Вставка нескольких уровней
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+    EXPECT_EQ(bst.getSize(), 8);
+
+    // Проверка поиска всех элементов
+    EXPECT_TRUE(bst.search(20));
+    EXPECT_TRUE(bst.search(40));
+    EXPECT_TRUE(bst.search(60));
+    EXPECT_TRUE(bst.search(80));
+}
+
+// Тест поиска элементов
+TEST(BinarySearchTreeTest, SearchOperations)
+{
+    BinarySearchTree bst;
+
+    // Поиск в пустом дереве
+    EXPECT_FALSE(bst.search(10));
+
+    // Заполняем дерево
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    // Поиск существующих элементов
+    EXPECT_TRUE(bst.search(50));
+    EXPECT_TRUE(bst.search(30));
+    EXPECT_TRUE(bst.search(70));
+    EXPECT_TRUE(bst.search(20));
+    EXPECT_TRUE(bst.search(40));
+    EXPECT_TRUE(bst.search(60));
+    EXPECT_TRUE(bst.search(80));
+
+    // Поиск несуществующих элементов
+    EXPECT_FALSE(bst.search(10));
+    EXPECT_FALSE(bst.search(90));
+    EXPECT_FALSE(bst.search(55));
+    EXPECT_FALSE(bst.search(35));
+
+    // Поиск после удалений
+    bst.remove(40);
+    EXPECT_FALSE(bst.search(40));
+    EXPECT_TRUE(bst.search(30));  // Родитель должен остаться
+}
+
+// Тест удаления элементов
+TEST(BinarySearchTreeTest, RemoveOperations)
+{
+    BinarySearchTree bst;
+
+    // Удаление из пустого дерева
+    EXPECT_NO_THROW(bst.remove(10));
+    EXPECT_EQ(bst.getSize(), 0);
+
+    // Заполняем дерево
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    EXPECT_EQ(bst.getSize(), 7);
+
+    // Удаление листа
+    bst.remove(20);
+    EXPECT_EQ(bst.getSize(), 6);
+    EXPECT_FALSE(bst.search(20));
+    EXPECT_TRUE(bst.search(30));
+
+    // Удаление узла с одним ребенком
+    bst.remove(30);  // Теперь у 30 только правый ребенок 40
+    EXPECT_EQ(bst.getSize(), 5);
+    EXPECT_FALSE(bst.search(30));
+    EXPECT_TRUE(bst.search(40));
+
+    // Удаление узла с двумя детьми
+    bst.remove(50);
+    EXPECT_EQ(bst.getSize(), 4);
+    EXPECT_FALSE(bst.search(50));
+    // Корень должен быть заменен на 60 (минимум правого поддерева)
+    EXPECT_TRUE(bst.search(60));
+    EXPECT_TRUE(bst.search(70));
+
+    // Удаление корня, когда он лист
+    BinarySearchTree single;
+    single.insert(100);
+    single.remove(100);
+    EXPECT_EQ(single.getSize(), 0);
+    EXPECT_TRUE(single.isEmpty());
+
+    // Удаление несуществующего элемента
+    bst.remove(999);
+    EXPECT_EQ(bst.getSize(), 4);  // Размер не должен измениться
+}
+
+// Тест обходов дерева
+TEST(BinarySearchTreeTest, TraversalOperations)
+{
+    BinarySearchTree bst;
+
+    // Пустое дерево
+    EXPECT_NO_THROW(bst.printInorder());
+    EXPECT_NO_THROW(bst.printPreorder());
+    EXPECT_NO_THROW(bst.printPostorder());
+    EXPECT_NO_THROW(bst.printLevelOrder());
+
+    // Заполняем дерево
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    // Проверяем, что обходы не падают
+    EXPECT_NO_THROW(bst.printInorder());
+    EXPECT_NO_THROW(bst.printPreorder());
+    EXPECT_NO_THROW(bst.printPostorder());
+    EXPECT_NO_THROW(bst.printLevelOrder());
+    EXPECT_NO_THROW(bst.printTree());
+    EXPECT_NO_THROW(bst.printDetails());
+
+    // Проверяем порядок inorder (должен быть отсортированным)
+    // Для этого можно использовать строковый поток
+    stringstream ss;
+    streambuf* old = cout.rdbuf(ss.rdbuf());
+    bst.printInorder();
+    cout.rdbuf(old);
+    string output = ss.str();
+
+    // Проверяем, что вывод содержит числа в порядке возрастания
+    EXPECT_TRUE(output.find("20 30 40 50 60 70 80") != string::npos);
+}
+
+// Тест высоты и сбалансированности
+TEST(BinarySearchTreeTest, HeightAndBalance)
+{
+    BinarySearchTree bst;
+
+    // Пустое дерево
+    EXPECT_EQ(bst.getHeight(), 0);
+    EXPECT_TRUE(bst.isBalanced());  // Пустое дерево считается сбалансированным
+
+    // Один элемент
+    bst.insert(50);
+    EXPECT_EQ(bst.getHeight(), 1);
+    EXPECT_TRUE(bst.isBalanced());
+
+    // Сбалансированное дерево
+    bst.insert(30);
+    bst.insert(70);
+    EXPECT_EQ(bst.getHeight(), 2);
+    EXPECT_TRUE(bst.isBalanced());
+
+    // Добавляем еще уровень
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+    EXPECT_EQ(bst.getHeight(), 3);
+    EXPECT_TRUE(bst.isBalanced());
+
+    // Несбалансированное дерево (вырожденное в список)
+    BinarySearchTree unbalanced;
+    for (int i = 1; i <= 10; i++)
+    {
+        unbalanced.insert(i);  // Вставляем в порядке возрастания
+    }
+
+    EXPECT_EQ(unbalanced.getHeight(), 10);
+    EXPECT_FALSE(unbalanced.isBalanced());
+}
+
+// Тест поиска min/max
+TEST(BinarySearchTreeTest, MinMaxOperations)
+{
+    BinarySearchTree bst;
+
+    // Пустое дерево
+    EXPECT_THROW(bst.findMin(), runtime_error);
+    EXPECT_THROW(bst.findMax(), runtime_error);
+
+    // Один элемент
+    bst.insert(50);
+    EXPECT_EQ(bst.findMin(), 50);
+    EXPECT_EQ(bst.findMax(), 50);
+
+    // Несколько элементов
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    EXPECT_EQ(bst.findMin(), 20);
+    EXPECT_EQ(bst.findMax(), 80);
+
+    // После удалений
+    bst.remove(20);
+    bst.remove(80);
+    EXPECT_EQ(bst.findMin(), 30);
+    EXPECT_EQ(bst.findMax(), 70);
+
+    // Особый случай: все элементы в правом поддереве
+    BinarySearchTree rightHeavy;
+    rightHeavy.insert(10);
+    rightHeavy.insert(20);
+    rightHeavy.insert(30);
+    rightHeavy.insert(40);
+
+    EXPECT_EQ(rightHeavy.findMin(), 10);
+    EXPECT_EQ(rightHeavy.findMax(), 40);
+
+    // Особый случай: все элементы в левом поддереве
+    BinarySearchTree leftHeavy;
+    leftHeavy.insert(40);
+    leftHeavy.insert(30);
+    leftHeavy.insert(20);
+    leftHeavy.insert(10);
+
+    EXPECT_EQ(leftHeavy.findMin(), 10);
+    EXPECT_EQ(leftHeavy.findMax(), 40);
+}
+
+// Тест очистки дерева
+TEST(BinarySearchTreeTest, ClearOperation)
+{
+    BinarySearchTree bst;
+
+    // Заполняем дерево
+    for (int i = 0; i < 10; i++)
+    {
+        bst.insert(i * 10);
+    }
+
+    EXPECT_EQ(bst.getSize(), 10);
+    EXPECT_FALSE(bst.isEmpty());
+
+    // Очищаем
+    bst.clear();
+    EXPECT_EQ(bst.getSize(), 0);
+    EXPECT_TRUE(bst.isEmpty());
+    EXPECT_EQ(bst.getHeight(), 0);
+    EXPECT_TRUE(bst.isBalanced());
+
+    // После очистки можно снова добавлять
+    bst.insert(100);
+    EXPECT_EQ(bst.getSize(), 1);
+    EXPECT_FALSE(bst.isEmpty());
+}
+
+// Тест сериализации в текстовый файл
+TEST(BinarySearchTreeTest, TextSerialization)
+{
+    BinarySearchTree bst1;
+
+    // Создаем дерево
+    //       50
+    //      /  \
+    //    30    70
+    //   / \    / \
+    //  20 40  60 80
+    bst1.insert(50);
+    bst1.insert(30);
+    bst1.insert(70);
+    bst1.insert(20);
+    bst1.insert(40);
+    bst1.insert(60);
+    bst1.insert(80);
+
+    // Сохраняем в файл
+    bst1.saveToTextFile("test_bst.txt");
+
+    // Загружаем в другое дерево
+    BinarySearchTree bst2;
+    bst2.loadFromTextFile("test_bst.txt");
+
+    // Проверяем целостность
+    EXPECT_EQ(bst2.getSize(), 7);
+    EXPECT_TRUE(bst2.search(50));
+    EXPECT_TRUE(bst2.search(30));
+    EXPECT_TRUE(bst2.search(70));
+    EXPECT_TRUE(bst2.search(20));
+    EXPECT_TRUE(bst2.search(40));
+    EXPECT_TRUE(bst2.search(60));
+    EXPECT_TRUE(bst2.search(80));
+
+    // Проверяем высоту и сбалансированность
+    EXPECT_EQ(bst2.getHeight(), 3);
+    EXPECT_TRUE(bst2.isBalanced());
+
+    // Проверяем min/max
+    EXPECT_EQ(bst2.findMin(), 20);
+    EXPECT_EQ(bst2.findMax(), 80);
+
+    // Очищаем файл
+    remove("test_bst.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(BinarySearchTreeTest, BinarySerialization)
+{
+    BinarySearchTree bst1;
+
+    // Создаем более сложное дерево
+    vector<int> numbers = {50, 30, 70, 20, 40, 60, 80, 10, 25, 35, 45, 55, 65, 75, 85};
+    for (int num : numbers)
+    {
+        bst1.insert(num);
+    }
+
+    // Сохраняем в бинарный файл
+    bst1.saveToBinaryFile("test_bst.bin");
+
+    // Загружаем в другое дерево
+    BinarySearchTree bst2;
+    bst2.loadFromBinaryFile("test_bst.bin");
+
+    // Проверяем целостность
+    EXPECT_EQ(bst2.getSize(), 15);
+
+    // Проверяем все элементы
+    for (int num : numbers)
+    {
+        EXPECT_TRUE(bst2.search(num));
+    }
+
+    // Проверяем структуру
+    EXPECT_EQ(bst2.findMin(), 10);
+    EXPECT_EQ(bst2.findMax(), 85);
+
+    // Проверяем обход inorder
+    stringstream ss;
+    streambuf* old = cout.rdbuf(ss.rdbuf());
+    bst2.printInorder();
+    cout.rdbuf(old);
+    string output = ss.str();
+
+    // Проверяем, что элементы отсортированы
+    vector<int> sortedNumbers = numbers;
+    sort(sortedNumbers.begin(), sortedNumbers.end());
+
+    // Очищаем файл
+    remove("test_bst.bin");
+}
+
+// Тест исключений файловых операций
+TEST(BinarySearchTreeTest, FileExceptions)
+{
+    BinarySearchTree bst;
+
+    // Попытка загрузить несуществующий файл
+    EXPECT_THROW(bst.loadFromTextFile("несуществующий_файл.txt"), runtime_error);
+    EXPECT_THROW(bst.loadFromBinaryFile("несуществующий_файл.bin"), runtime_error);
+
+    // Сохранение с некорректным путем (только если нет прав на запись)
+    // EXPECT_THROW(bst.saveToTextFile("/недоступный/путь/file.txt"), runtime_error);
+}
+
+// Тест сложных сценариев
+TEST(BinarySearchTreeTest, ComplexScenarios)
+{
+    // Сценарий 1: Удаление корня с последующими операциями
+    BinarySearchTree bst;
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    // Удаляем корень
+    bst.remove(50);
+    EXPECT_FALSE(bst.search(50));
+    EXPECT_EQ(bst.getSize(), 6);
+
+    // Проверяем, что дерево осталось валидным
+    EXPECT_TRUE(bst.search(60));  // Новый корень
+    EXPECT_TRUE(bst.isBalanced());
+
+    // Сценарий 2: Последовательные удаления
+    vector<int> toRemove = {20, 40, 80};
+    for (int num : toRemove)
+    {
+        bst.remove(num);
+        EXPECT_FALSE(bst.search(num));
+    }
+
+    EXPECT_EQ(bst.getSize(), 3);
+    EXPECT_TRUE(bst.search(30));
+    EXPECT_TRUE(bst.search(60));
+    EXPECT_TRUE(bst.search(70));
+
+    // Сценарий 3: Перестроение дерева
+    BinarySearchTree bst2;
+    // Добавляем в порядке, создающем несбалансированное дерево
+    for (int i = 1; i <= 10; i++)
+    {
+        bst2.insert(i);
+    }
+
+    EXPECT_FALSE(bst2.isBalanced());
+
+    // Удаляем корень несколько раз
+    for (int i = 1; i <= 5; i++)
+    {
+        bst2.remove(i);
+    }
+
+    // Дерево должно стать более сбалансированным
+    EXPECT_TRUE(bst2.getHeight() < 6);
+}
+
+// Тест граничных случаев
+TEST(BinarySearchTreeTest, EdgeCases)
+{
+    // Пустое дерево
+    BinarySearchTree empty;
+    EXPECT_TRUE(empty.isEmpty());
+    EXPECT_EQ(empty.getSize(), 0);
+    EXPECT_EQ(empty.getHeight(), 0);
+    EXPECT_TRUE(empty.isBalanced());
+    EXPECT_THROW(empty.findMin(), runtime_error);
+    EXPECT_THROW(empty.findMax(), runtime_error);
+
+    // Дерево из одного элемента
+    BinarySearchTree single;
+    single.insert(42);
+    EXPECT_FALSE(single.isEmpty());
+    EXPECT_EQ(single.getSize(), 1);
+    EXPECT_EQ(single.getHeight(), 1);
+    EXPECT_TRUE(single.isBalanced());
+    EXPECT_EQ(single.findMin(), 42);
+    EXPECT_EQ(single.findMax(), 42);
+
+    // Все элементы одинаковые (дубликаты)
+    BinarySearchTree duplicates;
+    for (int i = 0; i < 5; i++)
+    {
+        duplicates.insert(100);
+    }
+    EXPECT_EQ(duplicates.getSize(), 5);  // В текущей реализации дубликаты добавляются
+
+    // Большой диапазон значений
+    BinarySearchTree range;
+    range.insert(INT_MIN + 1);
+    range.insert(0);
+    range.insert(INT_MAX - 1);
+
+    EXPECT_EQ(range.getSize(), 3);
+    EXPECT_EQ(range.findMin(), INT_MIN + 1);
+    EXPECT_EQ(range.findMax(), INT_MAX - 1);
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты
+TEST_CASE("Catch2: Базовые операции с BinarySearchTree", "[binarysearchtree]")
+{
+    BinarySearchTree bst;
+
+    SECTION("Вставка и поиск элементов")
+    {
+        bst.insert(50);
+        REQUIRE(bst.getSize() == 1);
+        REQUIRE(bst.search(50) == true);
+        REQUIRE_FALSE(bst.isEmpty());
+
+        bst.insert(30);
+        bst.insert(70);
+        REQUIRE(bst.getSize() == 3);
+        REQUIRE(bst.search(30) == true);
+        REQUIRE(bst.search(70) == true);
+        REQUIRE(bst.search(100) == false);
+    }
+
+    SECTION("Удаление элементов")
+    {
+        bst.insert(50);
+        bst.insert(30);
+        bst.insert(70);
+        bst.insert(20);
+        bst.insert(40);
+
+        REQUIRE(bst.getSize() == 5);
+
+        bst.remove(20);  // Удаление листа
+        REQUIRE(bst.getSize() == 4);
+        REQUIRE(bst.search(20) == false);
+
+        bst.remove(30);  // Удаление узла с одним ребенком
+        REQUIRE(bst.getSize() == 3);
+        REQUIRE(bst.search(30) == false);
+        REQUIRE(bst.search(40) == true);
+
+        bst.remove(50);  // Удаление корня с двумя детьми
+        REQUIRE(bst.getSize() == 2);
+        REQUIRE(bst.search(50) == false);
+    }
+
+    SECTION("Исключения для пустого дерева")
+    {
+        REQUIRE_THROWS_AS(bst.findMin(), runtime_error);
+        REQUIRE_THROWS_AS(bst.findMax(), runtime_error);
+
+        bst.insert(10);
+        bst.remove(10);
+        REQUIRE(bst.isEmpty());
+        REQUIRE_THROWS_AS(bst.findMin(), runtime_error);
+    }
+
+    SECTION("Копирование и присваивание")
+    {
+        bst.insert(50);
+        bst.insert(30);
+        bst.insert(70);
+
+        BinarySearchTree copy = bst;
+        REQUIRE(copy.getSize() == 3);
+        REQUIRE(copy.search(50) == true);
+        REQUIRE(copy.search(30) == true);
+        REQUIRE(copy.search(70) == true);
+
+        bst.remove(30);
+        REQUIRE(copy.search(30) == true);  // Копия не должна измениться
+    }
+}
+
+TEST_CASE("Catch2: Обходы и свойства BinarySearchTree", "[binarysearchtree][traversal]")
+{
+    BinarySearchTree bst;
+
+    SECTION("Высота и сбалансированность")
+    {
+        REQUIRE(bst.getHeight() == 0);
+        REQUIRE(bst.isBalanced() == true);
+
+        bst.insert(50);
+        REQUIRE(bst.getHeight() == 1);
+        REQUIRE(bst.isBalanced() == true);
+
+        bst.insert(30);
+        bst.insert(70);
+        REQUIRE(bst.getHeight() == 2);
+        REQUIRE(bst.isBalanced() == true);
+
+        bst.insert(20);
+        bst.insert(40);
+        bst.insert(60);
+        bst.insert(80);
+        REQUIRE(bst.getHeight() == 3);
+        REQUIRE(bst.isBalanced() == true);
+    }
+
+    SECTION("Поиск min/max")
+    {
+        bst.insert(50);
+        bst.insert(30);
+        bst.insert(70);
+        bst.insert(20);
+        bst.insert(80);
+
+        REQUIRE(bst.findMin() == 20);
+        REQUIRE(bst.findMax() == 80);
+
+        bst.remove(20);
+        REQUIRE(bst.findMin() == 30);
+
+        bst.remove(80);
+        REQUIRE(bst.findMax() == 70);
+    }
+
+    SECTION("Обходы дерева")
+    {
+        bst.insert(50);
+        bst.insert(30);
+        bst.insert(70);
+
+        REQUIRE_NOTHROW(bst.printInorder());
+        REQUIRE_NOTHROW(bst.printPreorder());
+        REQUIRE_NOTHROW(bst.printPostorder());
+        REQUIRE_NOTHROW(bst.printLevelOrder());
+    }
+}
+
+TEST_CASE("Catch2: Сериализация BinarySearchTree", "[binarysearchtree][serialization]")
+{
+    BinarySearchTree bst;
+
+    SECTION("Текстовая сериализация")
+    {
+        bst.insert(50);
+        bst.insert(30);
+        bst.insert(70);
+        bst.insert(20);
+        bst.insert(40);
+
+        bst.saveToTextFile("catch_bst.txt");
+
+        BinarySearchTree loaded;
+        loaded.loadFromTextFile("catch_bst.txt");
+
+        REQUIRE(loaded.getSize() == 5);
+        REQUIRE(loaded.search(50) == true);
+        REQUIRE(loaded.search(30) == true);
+        REQUIRE(loaded.search(70) == true);
+        REQUIRE(loaded.search(20) == true);
+        REQUIRE(loaded.search(40) == true);
+
+        remove("catch_bst.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        bst.insert(100);
+        bst.insert(50);
+        bst.insert(150);
+        bst.insert(25);
+        bst.insert(75);
+        bst.insert(125);
+        bst.insert(175);
+
+        bst.saveToBinaryFile("catch_bst.bin");
+
+        BinarySearchTree loaded;
+        loaded.loadFromBinaryFile("catch_bst.bin");
+
+        REQUIRE(loaded.getSize() == 7);
+        REQUIRE(loaded.search(100) == true);
+        REQUIRE(loaded.search(150) == true);
+        REQUIRE(loaded.search(175) == true);
+
+        remove("catch_bst.bin");
+    }
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(BinarySearchTreeTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestBasicBSTOperations)
+{
+    BinarySearchTree bst;
+
+    // Проверка начального состояния
+    BOOST_CHECK_EQUAL(bst.getSize(), 0);
+    BOOST_CHECK(bst.isEmpty());
+
+    // Добавление элементов
+    bst.insert(50);
+    BOOST_CHECK_EQUAL(bst.getSize(), 1);
+    BOOST_CHECK(!bst.isEmpty());
+    BOOST_CHECK(bst.search(50));
+
+    bst.insert(30);
+    bst.insert(70);
+    BOOST_CHECK_EQUAL(bst.getSize(), 3);
+    BOOST_CHECK(bst.search(30));
+    BOOST_CHECK(bst.search(70));
+}
+
+BOOST_AUTO_TEST_CASE(TestRemoveOperations)
+{
+    BinarySearchTree bst;
+
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    BOOST_CHECK_EQUAL(bst.getSize(), 7);
+
+    bst.remove(20);  // Удаление листа
+    BOOST_CHECK_EQUAL(bst.getSize(), 6);
+    BOOST_CHECK(!bst.search(20));
+
+    bst.remove(30);  // Удаление узла с одним ребенком
+    BOOST_CHECK_EQUAL(bst.getSize(), 5);
+    BOOST_CHECK(!bst.search(30));
+    BOOST_CHECK(bst.search(40));
+
+    bst.remove(50);  // Удаление корня с двумя детьми
+    BOOST_CHECK_EQUAL(bst.getSize(), 4);
+    BOOST_CHECK(!bst.search(50));
+    BOOST_CHECK(bst.search(60));  // Новый корень
+}
+
+BOOST_AUTO_TEST_CASE(TestHeightAndBalance)
+{
+    BinarySearchTree bst;
+
+    BOOST_CHECK_EQUAL(bst.getHeight(), 0);
+    BOOST_CHECK(bst.isBalanced());
+
+    bst.insert(50);
+    BOOST_CHECK_EQUAL(bst.getHeight(), 1);
+    BOOST_CHECK(bst.isBalanced());
+
+    bst.insert(30);
+    bst.insert(70);
+    BOOST_CHECK_EQUAL(bst.getHeight(), 2);
+    BOOST_CHECK(bst.isBalanced());
+
+    // Несбалансированное дерево
+    BinarySearchTree unbalanced;
+    for (int i = 1; i <= 5; i++)
+    {
+        unbalanced.insert(i);
+    }
+
+    BOOST_CHECK_EQUAL(unbalanced.getHeight(), 5);
+    BOOST_CHECK(!unbalanced.isBalanced());
+}
+
+BOOST_AUTO_TEST_CASE(TestMinMaxOperations)
+{
+    BinarySearchTree bst;
+
+    // Пустое дерево
+    BOOST_CHECK_THROW(bst.findMin(), runtime_error);
+    BOOST_CHECK_THROW(bst.findMax(), runtime_error);
+
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(80);
+
+    BOOST_CHECK_EQUAL(bst.findMin(), 20);
+    BOOST_CHECK_EQUAL(bst.findMax(), 80);
+
+    bst.remove(20);
+    BOOST_CHECK_EQUAL(bst.findMin(), 30);
+
+    bst.remove(80);
+    BOOST_CHECK_EQUAL(bst.findMax(), 70);
+}
+
+BOOST_AUTO_TEST_CASE(TestTraversalOperations)
+{
+    BinarySearchTree bst;
+
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    // Проверяем, что обходы не падают
+    BOOST_CHECK_NO_THROW(bst.printInorder());
+    BOOST_CHECK_NO_THROW(bst.printPreorder());
+    BOOST_CHECK_NO_THROW(bst.printPostorder());
+    BOOST_CHECK_NO_THROW(bst.printLevelOrder());
+    BOOST_CHECK_NO_THROW(bst.printTree());
+    BOOST_CHECK_NO_THROW(bst.printDetails());
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    BinarySearchTree bst;
+    bst.insert(50);
+    bst.insert(30);
+    bst.insert(70);
+    bst.insert(20);
+    bst.insert(40);
+    bst.insert(60);
+    bst.insert(80);
+
+    // Тест бинарной сериализации
+    bst.saveToBinaryFile("boost_bst.bin");
+
+    BinarySearchTree loaded;
+    loaded.loadFromBinaryFile("boost_bst.bin");
+
+    BOOST_CHECK_EQUAL(loaded.getSize(), 7);
+    BOOST_CHECK(loaded.search(50));
+    BOOST_CHECK(loaded.search(30));
+    BOOST_CHECK(loaded.search(70));
+    BOOST_CHECK(loaded.search(20));
+    BOOST_CHECK(loaded.search(40));
+    BOOST_CHECK(loaded.search(60));
+    BOOST_CHECK(loaded.search(80));
+
+    remove("boost_bst.bin");
+}
+
+BOOST_AUTO_TEST_CASE(TestClearOperation)
+{
+    BinarySearchTree bst;
+
+    for (int i = 0; i < 10; i++)
+    {
+        bst.insert(i * 10);
+    }
+
+    BOOST_CHECK_EQUAL(bst.getSize(), 10);
+    bst.clear();
+    BOOST_CHECK_EQUAL(bst.getSize(), 0);
+    BOOST_CHECK(bst.isEmpty());
+
+    // После очистки можно снова добавлять
+    bst.insert(100);
+    BOOST_CHECK_EQUAL(bst.getSize(), 1);
+    BOOST_CHECK(!bst.isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(TestCopyOperations)
+{
+    BinarySearchTree original;
+    original.insert(50);
+    original.insert(30);
+    original.insert(70);
+
+    // Конструктор копирования
+    BinarySearchTree copy1(original);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 3);
+    BOOST_CHECK(copy1.search(50));
+    BOOST_CHECK(copy1.search(30));
+    BOOST_CHECK(copy1.search(70));
+
+    // Проверка глубокого копирования
+    original.remove(30);
+    BOOST_CHECK_EQUAL(original.getSize(), 2);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 3);  // Копия не должна измениться
+    BOOST_CHECK(copy1.search(30));
+
+    // Оператор присваивания
+    BinarySearchTree copy2;
+    copy2 = original;
+    BOOST_CHECK_EQUAL(copy2.getSize(), 2);
+    BOOST_CHECK(copy2.search(50));
+    BOOST_CHECK(copy2.search(70));
+}
+
+BOOST_AUTO_TEST_CASE(TestEdgeCases)
+{
+    // Пустое дерево
+    BinarySearchTree empty;
+    BOOST_CHECK(empty.isEmpty());
+    BOOST_CHECK_EQUAL(empty.getSize(), 0);
+    BOOST_CHECK_EQUAL(empty.getHeight(), 0);
+    BOOST_CHECK(empty.isBalanced());
+    BOOST_CHECK_THROW(empty.findMin(), runtime_error);
+    BOOST_CHECK_THROW(empty.findMax(), runtime_error);
+
+    // Дерево из одного элемента
+    BinarySearchTree single;
+    single.insert(42);
+    BOOST_CHECK_EQUAL(single.getSize(), 1);
+    BOOST_CHECK_EQUAL(single.getHeight(), 1);
+    BOOST_CHECK(single.isBalanced());
+    BOOST_CHECK_EQUAL(single.findMin(), 42);
+    BOOST_CHECK_EQUAL(single.findMax(), 42);
+
+    // Очистка пустого дерева
+    BinarySearchTree clearTest;
+    BOOST_CHECK_NO_THROW(clearTest.clear());
+    BOOST_CHECK(clearTest.isEmpty());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+bool init_unit_test();
+
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов класса BinarySearchTree" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}
+
+bool init_unit_test()
+{
+    return true;
+}

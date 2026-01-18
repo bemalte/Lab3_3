@@ -1,0 +1,622 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE 
+#define BOOST_TEST_MODULE ArrayTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../Array.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <chrono>
+#include <cstring>
+#include <random>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Бенчмарк: добавление элементов в конец
+void benchmarkPushEnd(int numElements = 100000)
+{
+    Timer timer("pushEnd " + to_string(numElements) + " элементов");
+    Array arr;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        arr.pushEnd("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << arr.length() << ", емкость: " << arr.getCapacity() << endl;
+}
+
+// Бенчмарк: вставка в середину
+void benchmarkInsertMiddle(int numElements = 10000)
+{
+    Timer timer("insert в середину " + to_string(numElements) + " элементов");
+    Array arr;
+
+    // Сначала заполним массив
+    for (int i = 0; i < numElements; i++)
+    {
+        arr.pushEnd("Исходный_" + to_string(i));
+    }
+
+    // Вставка в середину
+    for (int i = 0; i < 1000; i++)
+    {
+        arr.push(arr.length() / 2, "Вставленный_" + to_string(i));
+    }
+}
+
+// Бенчмарк: удаление элементов
+void benchmarkPopElements(int numElements = 50000)
+{
+    Timer timer("pop " + to_string(numElements / 2) + " элементов");
+    Array arr;
+
+    // Заполним массив
+    for (int i = 0; i < numElements; i++)
+    {
+        arr.pushEnd("Для удаления_" + to_string(i));
+    }
+
+    // Удаляем каждый второй элемент
+    for (int i = 0; i < numElements / 2; i++)
+    {
+        arr.pop(i);
+    }
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        Array arr;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            arr.pushEnd("Тестовый_элемент_" + to_string(i) + "_с_длинным_именем");
+        }
+
+        arr.saveToBinaryFile("benchmark_array.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        Array arr;
+        arr.loadFromBinaryFile("benchmark_array.bin");
+
+        // Проверяем целостность
+        if (arr.length() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временный файл
+    remove("benchmark_array.bin");
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ==========\n" << endl;
+
+    benchmarkPushEnd(100000);
+    benchmarkInsertMiddle(10000);
+    benchmarkPopElements(50000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов
+TEST(ArrayTest, Constructors)
+{
+    // Конструктор по умолчанию
+    Array arr1;
+    EXPECT_EQ(arr1.length(), 0);
+    EXPECT_EQ(arr1.getCapacity(), 10);
+
+    // Конструктор с параметром
+    Array arr2(20);
+    EXPECT_EQ(arr2.length(), 0);
+    EXPECT_EQ(arr2.getCapacity(), 20);
+
+    // Проверка исключения при неверной емкости
+    EXPECT_THROW(Array arr3(0), invalid_argument);
+    EXPECT_THROW(Array arr4(-5), invalid_argument);
+}
+
+// Тест добавления элементов
+TEST(ArrayTest, PushOperations)
+{
+    Array arr;
+
+    // Добавление в конец
+    arr.pushEnd("Первый");
+    arr.pushEnd("Второй");
+    arr.pushEnd("Третий");
+
+    EXPECT_EQ(arr.length(), 3);
+    EXPECT_EQ(arr.get(0), "Первый");
+    EXPECT_EQ(arr.get(1), "Второй");
+    EXPECT_EQ(arr.get(2), "Третий");
+
+    // Вставка в середину
+    arr.push(1, "Новый второй");
+    EXPECT_EQ(arr.length(), 4);
+    EXPECT_EQ(arr.get(0), "Первый");
+    EXPECT_EQ(arr.get(1), "Новый второй");
+    EXPECT_EQ(arr.get(2), "Второй");
+    EXPECT_EQ(arr.get(3), "Третий");
+
+    // Проверка исключений
+    EXPECT_THROW(arr.push(-1, "Ошибка"), out_of_range);
+    EXPECT_THROW(arr.push(10, "Ошибка"), out_of_range);
+}
+
+// Тест удаления элементов
+TEST(ArrayTest, PopOperations)
+{
+    Array arr;
+
+    // Заполняем массив
+    for (int i = 0; i < 5; i++)
+    {
+        arr.pushEnd("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(arr.length(), 5);
+
+    // Удаляем из середины
+    arr.pop(2);
+    EXPECT_EQ(arr.length(), 4);
+    EXPECT_EQ(arr.get(2), "Элемент 3");
+
+    // Удаляем первый элемент
+    arr.pop(0);
+    EXPECT_EQ(arr.length(), 3);
+    EXPECT_EQ(arr.get(0), "Элемент 1");
+
+    // Удаляем последний элемент
+    arr.pop(arr.length() - 1);
+    EXPECT_EQ(arr.length(), 2);
+
+    // Проверка исключений
+    EXPECT_THROW(arr.pop(-1), out_of_range);
+    EXPECT_THROW(arr.pop(10), out_of_range);
+}
+
+// Тест доступа к элементам
+TEST(ArrayTest, AccessOperations)
+{
+    Array arr;
+
+    arr.pushEnd("Один");
+    arr.pushEnd("Два");
+    arr.pushEnd("Три");
+
+    // Метод get()
+    EXPECT_EQ(arr.get(0), "Один");
+    EXPECT_EQ(arr.get(1), "Два");
+    EXPECT_EQ(arr.get(2), "Три");
+
+    // Оператор []
+    EXPECT_EQ(arr[0], "Один");
+    EXPECT_EQ(arr[1], "Два");
+    EXPECT_EQ(arr[2], "Три");
+
+    // Изменение через оператор []
+    arr[1] = "Измененный";
+    EXPECT_EQ(arr[1], "Измененный");
+
+    // Константный доступ
+    const Array& constArr = arr;
+    EXPECT_EQ(constArr[0], "Один");
+
+    // Проверка исключений
+    EXPECT_THROW(arr.get(-1), out_of_range);
+    EXPECT_THROW(arr.get(10), out_of_range);
+    EXPECT_THROW(arr[-1], out_of_range);
+    EXPECT_THROW(arr[10], out_of_range);
+}
+
+// Тест замены элементов
+TEST(ArrayTest, ReplaceOperation)
+{
+    Array arr;
+
+    arr.pushEnd("Старый1");
+    arr.pushEnd("Старый2");
+    arr.pushEnd("Старый3");
+
+    arr.replace(1, "Новый2");
+    EXPECT_EQ(arr[1], "Новый2");
+    EXPECT_EQ(arr.length(), 3);
+
+    // Проверка исключения
+    EXPECT_THROW(arr.replace(-1, "Ошибка"), out_of_range);
+    EXPECT_THROW(arr.replace(10, "Ошибка"), out_of_range);
+}
+
+// Тест копирования и присваивания
+TEST(ArrayTest, CopyAndAssignment)
+{
+    Array arr1;
+    arr1.pushEnd("А");
+    arr1.pushEnd("Б");
+    arr1.pushEnd("В");
+
+    // Конструктор копирования
+    Array arr2(arr1);
+    EXPECT_EQ(arr2.length(), 3);
+    EXPECT_EQ(arr2[0], "А");
+    EXPECT_EQ(arr2[1], "Б");
+    EXPECT_EQ(arr2[2], "В");
+
+    // Изменение оригинала не должно влиять на копию
+    arr1[0] = "Измененный";
+    EXPECT_EQ(arr2[0], "А");  // Копия не изменилась
+
+    // Оператор присваивания
+    Array arr3;
+    arr3 = arr1;
+    EXPECT_EQ(arr3.length(), 3);
+    EXPECT_EQ(arr3[0], "Измененный");
+
+    // Самоприсваивание
+    arr3 = arr3;
+    EXPECT_EQ(arr3.length(), 3);  // Должно остаться корректным
+}
+
+// Тест очистки
+TEST(ArrayTest, ClearOperation)
+{
+    Array arr;
+
+    for (int i = 0; i < 10; i++)
+    {
+        arr.pushEnd("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(arr.length(), 10);
+
+    arr.clear();
+    EXPECT_EQ(arr.length(), 0);
+
+    // После очистки можно снова добавлять
+    arr.pushEnd("Новый");
+    EXPECT_EQ(arr.length(), 1);
+    EXPECT_EQ(arr[0], "Новый");
+}
+
+// Тест сериализации в текстовый файл
+TEST(ArrayTest, TextSerialization)
+{
+    Array arr1;
+    arr1.pushEnd("Первая строка");
+    arr1.pushEnd("Вторая строка\nс переносом");
+    arr1.pushEnd("Третья строка");
+
+    // Сохраняем в файл
+    arr1.saveToTextFile("test_array.txt");
+
+    // Загружаем в другой массив
+    Array arr2;
+    arr2.loadFromTextFile("test_array.txt");
+
+    // Проверяем целостность
+    EXPECT_EQ(arr2.length(), 3);
+    EXPECT_EQ(arr2[0], "Первая строка");
+    EXPECT_EQ(arr2[1], "Вторая строка\nс переносом");
+    EXPECT_EQ(arr2[2], "Третья строка");
+
+    // Очищаем файл
+    remove("test_array.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(ArrayTest, BinarySerialization)
+{
+    Array arr1;
+    arr1.pushEnd("Бинарная строка 1");
+    arr1.pushEnd("Бинарная строка 2");
+    arr1.pushEnd("Бинарная строка 3 с юникодом: привет мир!");
+
+    // Сохраняем в бинарный файл
+    arr1.saveToBinaryFile("test_array.bin");
+
+    // Загружаем в другой массив
+    Array arr2;
+    arr2.loadFromBinaryFile("test_array.bin");
+
+    // Проверяем целостность
+    EXPECT_EQ(arr2.length(), 3);
+    EXPECT_EQ(arr2[0], "Бинарная строка 1");
+    EXPECT_EQ(arr2[1], "Бинарная строка 2");
+    EXPECT_EQ(arr2[2], "Бинарная строка 3 с юникодом: привет мир!");
+
+    // Очищаем файл
+    remove("test_array.bin");
+}
+
+// Тест автоматического расширения
+TEST(ArrayTest, AutoResize)
+{
+    Array arr(2);  // Начальная емкость 2
+
+    arr.pushEnd("1");
+    arr.pushEnd("2");
+    EXPECT_EQ(arr.getCapacity(), 2);
+    EXPECT_EQ(arr.length(), 2);
+
+    // Должно произойти расширение
+    arr.pushEnd("3");
+    EXPECT_GT(arr.getCapacity(), 2);
+    EXPECT_EQ(arr.length(), 3);
+    EXPECT_EQ(arr[2], "3");
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты (используют макросы Catch2)
+TEST_CASE("Catch2: Базовые операции с Array", "[array]")
+{
+    Array arr;
+
+    SECTION("Добавление элементов")
+    {
+        arr.pushEnd("Тест1");
+        REQUIRE(arr.length() == 1);
+        REQUIRE(arr[0] == "Тест1");
+
+        arr.pushEnd("Тест2");
+        REQUIRE(arr.length() == 2);
+        REQUIRE(arr[1] == "Тест2");
+    }
+
+    SECTION("Вставка и удаление")
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            arr.pushEnd(to_string(i));
+        }
+
+        arr.push(1, "вставлен");
+        REQUIRE(arr.length() == 4);
+        REQUIRE(arr[1] == "вставлен");
+
+        arr.pop(2);
+        REQUIRE(arr.length() == 3);
+        REQUIRE(arr[2] == "2");
+    }
+
+    SECTION("Исключения при неверных индексах")
+    {
+        REQUIRE_THROWS_AS(arr.get(0), out_of_range);
+        REQUIRE_THROWS_AS(arr.push(-1, "ошибка"), out_of_range);
+        REQUIRE_THROWS_AS(arr.pop(0), out_of_range);
+    }
+
+    SECTION("Копирование")
+    {
+        arr.pushEnd("оригинал");
+        Array copy = arr;
+
+        REQUIRE(copy.length() == 1);
+        REQUIRE(copy[0] == "оригинал");
+
+        arr[0] = "изменен";
+        REQUIRE(copy[0] == "оригинал");  // Копия не должна измениться
+    }
+}
+
+TEST_CASE("Catch2: Сериализация Array", "[array][serialization]")
+{
+    Array arr;
+
+    SECTION("Текстовая сериализация")
+    {
+        arr.pushEnd("Строка 1");
+        arr.pushEnd("Строка 2");
+
+        arr.saveToTextFile("catch_test.txt");
+
+        Array loaded;
+        loaded.loadFromTextFile("catch_test.txt");
+
+        REQUIRE(loaded.length() == 2);
+        REQUIRE(loaded[0] == "Строка 1");
+        REQUIRE(loaded[1] == "Строка 2");
+
+        remove("catch_test.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        arr.pushEnd("Бинарные данные");
+        arr.pushEnd("Еще данные");
+
+        arr.saveToBinaryFile("catch_test.bin");
+
+        Array loaded;
+        loaded.loadFromBinaryFile("catch_test.bin");
+
+        REQUIRE(loaded.length() == 2);
+        REQUIRE(loaded[0] == "Бинарные данные");
+        REQUIRE(loaded[1] == "Еще данные");
+
+        remove("catch_test.bin");
+    }
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(ArrayTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestInitialization)
+{
+    Array arr1;
+    BOOST_CHECK_EQUAL(arr1.length(), 0);
+    BOOST_CHECK_EQUAL(arr1.getCapacity(), 10);
+
+    Array arr2(15);
+    BOOST_CHECK_EQUAL(arr2.length(), 0);
+    BOOST_CHECK_EQUAL(arr2.getCapacity(), 15);
+
+    BOOST_CHECK_THROW(Array arr3(0), invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(TestElementAccess)
+{
+    Array arr;
+    arr.pushEnd("boost");
+    arr.pushEnd("test");
+    arr.pushEnd("framework");
+
+    BOOST_CHECK_EQUAL(arr[0], "boost");
+    BOOST_CHECK_EQUAL(arr.get(1), "test");
+    BOOST_CHECK_EQUAL(arr[2], "framework");
+
+    // Проверка изменения через оператор []
+    arr[1] = "изменен";
+    BOOST_CHECK_EQUAL(arr[1], "изменен");
+
+    // Проверка исключений
+    BOOST_CHECK_THROW(arr.get(-1), out_of_range);
+    BOOST_CHECK_THROW(arr[10], out_of_range);
+}
+
+BOOST_AUTO_TEST_CASE(TestOperations)
+{
+    Array arr;
+
+    // Заполнение
+    for (int i = 0; i < 5; i++)
+    {
+        arr.pushEnd("элемент_" + to_string(i));
+    }
+    BOOST_CHECK_EQUAL(arr.length(), 5);
+
+    // Удаление
+    arr.pop(2);
+    BOOST_CHECK_EQUAL(arr.length(), 4);
+    BOOST_CHECK_EQUAL(arr[2], "элемент_3");
+
+    // Очистка
+    arr.clear();
+    BOOST_CHECK_EQUAL(arr.length(), 0);
+
+    // Добавление после очистки
+    arr.pushEnd("новый");
+    BOOST_CHECK_EQUAL(arr.length(), 1);
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    Array arr;
+    arr.pushEnd("boost сериализация");
+    arr.pushEnd("вторая строка");
+
+    // Тест бинарной сериализации
+    arr.saveToBinaryFile("boost_test.bin");
+
+    Array loaded;
+    loaded.loadFromBinaryFile("boost_test.bin");
+
+    BOOST_CHECK_EQUAL(loaded.length(), 2);
+    BOOST_CHECK_EQUAL(loaded[0], "boost сериализация");
+    BOOST_CHECK_EQUAL(loaded[1], "вторая строка");
+
+    remove("boost_test.bin");
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// =============== int init_unit_test()
+{
+    return true;
+}
+
+bool init_unit_test();
+
+
+// Функция для инициализации Boost.Test (правильная сигнатура)
+boost::unit_test::test_suite* init_unit_test_suite(int argc, char* argv[])
+{
+    return nullptr;  // Boost сам создаст test suite
+}
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test_suite, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}

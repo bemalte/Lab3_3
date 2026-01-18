@@ -1,0 +1,37 @@
+# Build directories
+build/
+build_coverage/
+build_full_coverage/
+coverage_report/
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+ipch/
+*.db
+Debug/
+Release/
+x64/
+x86/
+
+# Executables
+*.exe
+benchmark_1000
+*.out
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+

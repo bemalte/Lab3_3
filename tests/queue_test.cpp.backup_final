@@ -1,0 +1,1093 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE 
+#define BOOST_TEST_MODULE QueueTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../Queue.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <chrono>
+#include <cstring>
+#include <random>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Бенчмарк: добавление элементов в очередь
+void benchmarkEnqueue(int numElements = 100000)
+{
+    Timer timer("enqueue " + to_string(numElements) + " элементов");
+    Queue queue;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        queue.enqueue("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << queue.getSize() << endl;
+}
+
+// Бенчмарк: добавление и извлечение элементов
+void benchmarkEnqueueDequeue(int numOperations = 100000)
+{
+    Timer timer("enqueue/dequeue " + to_string(numOperations) + " операций");
+    Queue queue;
+
+    for (int i = 0; i < numOperations; i++)
+    {
+        queue.enqueue("Операция_" + to_string(i));
+    }
+
+    for (int i = 0; i < numOperations; i++)
+    {
+        volatile string value = queue.dequeue();  // volatile чтобы избежать оптимизации
+    }
+
+    cout << "  Финальный размер: " << queue.getSize() << endl;
+}
+
+// Бенчмарк: чередующиеся операции
+void benchmarkAlternatingOperations(int numPairs = 50000)
+{
+    Timer timer("чередующиеся enqueue/dequeue " + to_string(numPairs) + " пар");
+    Queue queue;
+
+    for (int i = 0; i < numPairs; i++)
+    {
+        queue.enqueue("Добавить_" + to_string(i));
+        volatile string value = queue.peek();  // Просмотр начала
+        queue.enqueue("Еще_" + to_string(i));
+        (void)queue.dequeue();  // Просто игнорируем возвращаемое значение
+    }
+}
+
+// Бенчмарк: копирование очереди
+void benchmarkCopy(int numElements = 50000)
+{
+    Timer timer("копирование очереди из " + to_string(numElements) + " элементов");
+    Queue original;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        original.enqueue("Копируемый_" + to_string(i));
+    }
+
+    {
+        Timer copyTimer("  конструктор копирования");
+        Queue copy = original;
+    }
+
+    {
+        Queue copy;
+        Timer assignTimer("  оператор присваивания");
+        copy = original;
+    }
+}
+
+// Бенчмарк: операция peek на большой очереди
+void benchmarkPeek(int numElements = 100000)
+{
+    Timer timer("peek на очереди из " + to_string(numElements) + " элементов");
+    Queue queue;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        queue.enqueue("Элемент_" + to_string(i));
+    }
+
+    // Многократный peek
+    for (int i = 0; i < 1000; i++)
+    {
+        volatile string value = queue.peek();
+    }
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        Queue queue;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            queue.enqueue("Элемент_очередь_" + to_string(i) + "_длинный_текст");
+        }
+
+        queue.saveToBinaryFile("benchmark_queue.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        Queue queue;
+        queue.loadFromBinaryFile("benchmark_queue.bin");
+
+        if (queue.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    {
+        Timer timer("Текстовая сериализация " + to_string(numElements) + " элементов");
+        Queue queue;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            queue.enqueue("Текстовый_" + to_string(i));
+        }
+
+        queue.saveToTextFile("benchmark_queue.txt");
+    }
+
+    {
+        Timer timer("Текстовая десериализация " + to_string(numElements) + " элементов");
+        Queue queue;
+        queue.loadFromTextFile("benchmark_queue.txt");
+
+        if (queue.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временные файлы
+    remove("benchmark_queue.bin");
+    remove("benchmark_queue.txt");
+}
+
+// Бенчмарк: проверка FIFO поведения
+void benchmarkFIFO(int numElements = 100000)
+{
+    Timer timer("FIFO проверка для " + to_string(numElements) + " элементов");
+    Queue queue;
+
+    // Добавляем элементы
+    for (int i = 0; i < numElements; i++)
+    {
+        queue.enqueue(to_string(i));
+    }
+
+    // Извлекаем и проверяем порядок
+    bool fifoCorrect = true;
+    for (int i = 0; i < numElements; i++)
+    {
+        string value = queue.dequeue();
+        if (value != to_string(i))
+        {
+            fifoCorrect = false;
+            cerr << "Ошибка FIFO: ожидалось " << i << ", получено " << value << endl;
+            break;
+        }
+    }
+
+    cout << "  FIFO корректен: " << (fifoCorrect ? "ДА" : "НЕТ") << endl;
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ДЛЯ QUEUE ==========\n" << endl;
+
+    benchmarkEnqueue(100000);
+    benchmarkEnqueueDequeue(100000);
+    benchmarkAlternatingOperations(50000);
+    benchmarkCopy(50000);
+    benchmarkPeek(100000);
+    benchmarkFIFO(100000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов и деструктора
+TEST(QueueTest, ConstructorsAndDestructor)
+{
+    // Конструктор по умолчанию
+    Queue queue1;
+    EXPECT_EQ(queue1.getSize(), 0);
+    EXPECT_TRUE(queue1.isEmpty());
+
+    // Добавляем элементы
+    queue1.enqueue("Первый");
+    queue1.enqueue("Второй");
+    EXPECT_EQ(queue1.getSize(), 2);
+
+    // Конструктор копирования
+    Queue queue2(queue1);
+    EXPECT_EQ(queue2.getSize(), 2);
+    EXPECT_EQ(queue2.peek(), "Первый");
+
+    // Извлечение должно сохранять порядок FIFO
+    EXPECT_EQ(queue2.dequeue(), "Первый");
+    EXPECT_EQ(queue2.dequeue(), "Второй");
+
+    // Оператор присваивания
+    Queue queue3;
+    queue3 = queue1;
+    EXPECT_EQ(queue3.getSize(), 2);
+    EXPECT_EQ(queue3.peek(), "Первый");
+
+    // Самоприсваивание
+    queue3 = queue3;
+    EXPECT_EQ(queue3.getSize(), 2);
+    EXPECT_EQ(queue3.peek(), "Первый");
+}
+
+// Тест основных операций очереди
+TEST(QueueTest, BasicOperations)
+{
+    Queue queue;
+
+    // Проверка пустой очереди
+    EXPECT_TRUE(queue.isEmpty());
+    EXPECT_EQ(queue.getSize(), 0);
+    EXPECT_THROW(queue.peek(), out_of_range);
+    EXPECT_THROW(queue.dequeue(), out_of_range);
+
+    // Добавление элементов
+    queue.enqueue("Первый");
+    EXPECT_FALSE(queue.isEmpty());
+    EXPECT_EQ(queue.getSize(), 1);
+    EXPECT_EQ(queue.peek(), "Первый");
+
+    queue.enqueue("Второй");
+    EXPECT_EQ(queue.getSize(), 2);
+    EXPECT_EQ(queue.peek(), "Первый");  // Все еще первый
+
+    queue.enqueue("Третий");
+    EXPECT_EQ(queue.getSize(), 3);
+    EXPECT_EQ(queue.peek(), "Первый");
+
+    // Извлечение элементов (FIFO)
+    EXPECT_EQ(queue.dequeue(), "Первый");
+    EXPECT_EQ(queue.getSize(), 2);
+    EXPECT_EQ(queue.peek(), "Второй");
+
+    EXPECT_EQ(queue.dequeue(), "Второй");
+    EXPECT_EQ(queue.getSize(), 1);
+    EXPECT_EQ(queue.peek(), "Третий");
+
+    EXPECT_EQ(queue.dequeue(), "Третий");
+    EXPECT_EQ(queue.getSize(), 0);
+    EXPECT_TRUE(queue.isEmpty());
+
+    // После очистки можно снова добавлять
+    queue.enqueue("Новый");
+    EXPECT_EQ(queue.getSize(), 1);
+    EXPECT_EQ(queue.peek(), "Новый");
+}
+
+// Тест очистки очереди
+TEST(QueueTest, ClearOperation)
+{
+    Queue queue;
+
+    // Заполняем очередь
+    for (int i = 0; i < 10; i++)
+    {
+        queue.enqueue("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(queue.getSize(), 10);
+    EXPECT_FALSE(queue.isEmpty());
+
+    // Очищаем
+    queue.clear();
+    EXPECT_EQ(queue.getSize(), 0);
+    EXPECT_TRUE(queue.isEmpty());
+    EXPECT_THROW(queue.peek(), out_of_range);
+
+    // После очистки можно снова добавлять
+    queue.enqueue("Восстановленный");
+    EXPECT_EQ(queue.getSize(), 1);
+    EXPECT_EQ(queue.peek(), "Восстановленный");
+}
+
+// Тест методов печати
+TEST(QueueTest, PrintOperations)
+{
+    Queue queue;
+
+    // Печать пустой очереди
+    EXPECT_NO_THROW(queue.print());
+    EXPECT_NO_THROW(queue.printDetails());
+
+    // Печать непустой очереди
+    queue.enqueue("A");
+    queue.enqueue("B");
+    queue.enqueue("C");
+
+    EXPECT_NO_THROW(queue.print());
+    EXPECT_NO_THROW(queue.printDetails());
+
+    // Печать после изменений
+    queue.dequeue();
+    EXPECT_NO_THROW(queue.print());
+    EXPECT_NO_THROW(queue.printDetails());
+
+    queue.clear();
+    EXPECT_NO_THROW(queue.print());
+    EXPECT_NO_THROW(queue.printDetails());
+}
+
+// Тест оператора вывода
+TEST(QueueTest, OutputOperator)
+{
+    Queue queue;
+    stringstream ss;
+
+    // Пустая очередь
+    ss << queue;
+    string result = ss.str();
+    EXPECT_TRUE(result.find("empty") != string::npos);
+
+    // Непустая очередь
+    ss.str("");
+    queue.enqueue("Первый");
+    queue.enqueue("Второй");
+    ss << queue;
+    result = ss.str();
+
+    EXPECT_TRUE(result.find("Front") != string::npos);
+    EXPECT_TRUE(result.find("Rear") != string::npos);
+    EXPECT_TRUE(result.find("Первый") != string::npos || result.find("First") != string::npos);
+}
+
+// Тест оператора ввода
+TEST(QueueTest, InputOperator)
+{
+    Queue queue;
+    stringstream ss;
+
+    ss << "Первая строка\n";
+    ss << "Вторая строка\n";
+
+    ss >> queue;  // Добавляем первую строку
+    EXPECT_EQ(queue.getSize(), 1);
+    EXPECT_EQ(queue.peek(), "Первая строка");
+
+    ss >> queue;  // Добавляем вторую строку
+    EXPECT_EQ(queue.getSize(), 2);
+    EXPECT_EQ(queue.dequeue(), "Первая строка");
+    EXPECT_EQ(queue.peek(), "Вторая строка");
+}
+
+// Тест сериализации в текстовый файл
+TEST(QueueTest, TextSerialization)
+{
+    Queue queue1;
+    queue1.enqueue("Первая строка");
+    queue1.enqueue("Вторая строка\nс переносом");
+    queue1.enqueue("Третья строка");
+
+    // Сохраняем в файл
+    queue1.saveToTextFile("test_queue.txt");
+
+    // Загружаем в другую очередь
+    Queue queue2;
+    queue2.loadFromTextFile("test_queue.txt");
+
+    // Проверяем целостность (порядок FIFO должен сохраниться)
+    EXPECT_EQ(queue2.getSize(), 3);
+    EXPECT_EQ(queue2.dequeue(), "Первая строка");
+    EXPECT_EQ(queue2.dequeue(), "Вторая строка\nс переносом");
+    EXPECT_EQ(queue2.dequeue(), "Третья строка");
+    EXPECT_TRUE(queue2.isEmpty());
+
+    // Очищаем файл
+    remove("test_queue.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(QueueTest, BinarySerialization)
+{
+    Queue queue1;
+    queue1.enqueue("Бинарная строка 1");
+    queue1.enqueue("Бинарная строка 2");
+    queue1.enqueue("Бинарная строка 3 с юникодом: привет мир!");
+
+    // Сохраняем в бинарный файл
+    queue1.saveToBinaryFile("test_queue.bin");
+
+    // Загружаем в другую очередь
+    Queue queue2;
+    queue2.loadFromBinaryFile("test_queue.bin");
+
+    // Проверяем целостность
+    EXPECT_EQ(queue2.getSize(), 3);
+    EXPECT_EQ(queue2.dequeue(), "Бинарная строка 1");
+    EXPECT_EQ(queue2.dequeue(), "Бинарная строка 2");
+    EXPECT_EQ(queue2.dequeue(), "Бинарная строка 3 с юникодом: привет мир!");
+
+    // Очищаем файл
+    remove("test_queue.bin");
+}
+
+// Тест исключений файловых операций
+TEST(QueueTest, FileExceptions)
+{
+    Queue queue;
+
+    // Попытка загрузить несуществующий файл
+    EXPECT_THROW(queue.loadFromTextFile("несуществующий_файл.txt"), runtime_error);
+    EXPECT_THROW(queue.loadFromBinaryFile("несуществующий_файл.bin"), runtime_error);
+
+    // Сохранение с некорректным путем (только если нет прав на запись)
+    // EXPECT_THROW(queue.saveToTextFile("/недоступный/путь/file.txt"), runtime_error);
+}
+
+// Тест сложных сценариев
+TEST(QueueTest, ComplexScenarios)
+{
+    // Сценарий 1: Очередь процессов
+    Queue processQueue;
+
+    for (int i = 0; i < 100; i++)
+    {
+        processQueue.enqueue("Процесс " + to_string(i));
+    }
+
+    // Обработка процессов по порядку
+    for (int i = 0; i < 50; i++)
+    {
+        string process = processQueue.dequeue();
+        EXPECT_EQ(process, "Процесс " + to_string(i));
+    }
+
+    EXPECT_EQ(processQueue.getSize(), 50);
+
+    // Добавляем новые процессы
+    for (int i = 100; i < 150; i++)
+    {
+        processQueue.enqueue("Новый процесс " + to_string(i));
+    }
+
+    EXPECT_EQ(processQueue.getSize(), 100);
+
+    // Сценарий 2: Перекладывание между очередями
+    Queue source;
+    Queue destination;
+
+    for (int i = 0; i < 100; i++)
+    {
+        source.enqueue("Элемент " + to_string(i));
+    }
+
+    // Перекладываем все элементы (сохраняя порядок)
+    while (!source.isEmpty())
+    {
+        destination.enqueue(source.dequeue());
+    }
+
+    EXPECT_TRUE(source.isEmpty());
+    EXPECT_EQ(destination.getSize(), 100);
+
+    // Проверяем порядок
+    for (int i = 0; i < 100; i++)
+    {
+        EXPECT_EQ(destination.dequeue(), "Элемент " + to_string(i));
+    }
+
+    // Сценарий 3: Чередующиеся операции
+    Queue queue;
+    queue.enqueue("A");
+    EXPECT_EQ(queue.peek(), "A");
+    queue.enqueue("B");
+    EXPECT_EQ(queue.peek(), "A");
+    EXPECT_EQ(queue.dequeue(), "A");
+    EXPECT_EQ(queue.peek(), "B");
+    queue.enqueue("C");
+    EXPECT_EQ(queue.peek(), "B");
+    EXPECT_EQ(queue.dequeue(), "B");
+    EXPECT_EQ(queue.peek(), "C");
+    EXPECT_EQ(queue.dequeue(), "C");
+    EXPECT_TRUE(queue.isEmpty());
+}
+
+// Тест граничных случаев
+TEST(QueueTest, EdgeCases)
+{
+    // Работа с пустой очередью
+    Queue emptyQueue;
+    EXPECT_TRUE(emptyQueue.isEmpty());
+    EXPECT_THROW(emptyQueue.peek(), out_of_range);
+    EXPECT_THROW(emptyQueue.dequeue(), out_of_range);
+
+    // Очередь с одним элементом
+    Queue singleQueue;
+    singleQueue.enqueue("Единственный");
+    EXPECT_EQ(singleQueue.getSize(), 1);
+    EXPECT_EQ(singleQueue.peek(), "Единственный");
+    EXPECT_EQ(singleQueue.dequeue(), "Единственный");
+    EXPECT_TRUE(singleQueue.isEmpty());
+
+    // Очистка пустой очереди
+    Queue clearTest;
+    EXPECT_NO_THROW(clearTest.clear());
+    EXPECT_TRUE(clearTest.isEmpty());
+
+    // Многократная очистка
+    Queue multiClear;
+    multiClear.enqueue("Тест");
+    multiClear.clear();
+    multiClear.clear();  // Повторная очистка
+    EXPECT_TRUE(multiClear.isEmpty());
+
+    // Добавление пустых строк
+    Queue emptyStringQueue;
+    emptyStringQueue.enqueue("");
+    emptyStringQueue.enqueue(" ");
+    emptyStringQueue.enqueue("\n");
+
+    EXPECT_EQ(emptyStringQueue.getSize(), 3);
+    EXPECT_EQ(emptyStringQueue.dequeue(), "");
+    EXPECT_EQ(emptyStringQueue.dequeue(), " ");
+    EXPECT_EQ(emptyStringQueue.dequeue(), "\n");
+
+    // Длинные строки
+    Queue longStringQueue;
+    string longString(1000, 'X');
+    longStringQueue.enqueue(longString);
+    EXPECT_EQ(longStringQueue.peek(), longString);
+}
+
+// Тест проверки FIFO принципа
+TEST(QueueTest, FIFOPrinciple)
+{
+    Queue queue;
+
+    // Добавляем в определенном порядке
+    vector<string> expectedOrder = {"Первый", "Второй", "Третий", "Четвертый", "Пятый"};
+
+    for (const auto& item : expectedOrder)
+    {
+        queue.enqueue(item);
+    }
+
+    // Извлекаем и проверяем порядок
+    for (size_t i = 0; i < expectedOrder.size(); i++)
+    {
+        EXPECT_EQ(queue.dequeue(), expectedOrder[i]);
+    }
+
+    EXPECT_TRUE(queue.isEmpty());
+
+    // Проверка после перезаполнения
+    queue.enqueue("A");
+    queue.enqueue("B");
+    queue.enqueue("C");
+
+    EXPECT_EQ(queue.dequeue(), "A");
+
+    queue.enqueue("D");
+    queue.enqueue("E");
+
+    EXPECT_EQ(queue.dequeue(), "B");
+    EXPECT_EQ(queue.dequeue(), "C");
+    EXPECT_EQ(queue.dequeue(), "D");
+    EXPECT_EQ(queue.dequeue(), "E");
+    EXPECT_TRUE(queue.isEmpty());
+}
+
+// Тест глубокого копирования
+TEST(QueueTest, DeepCopy)
+{
+    Queue original;
+    original.enqueue("Оригинал 1");
+    original.enqueue("Оригинал 2");
+    original.enqueue("Оригинал 3");
+
+    // Конструктор копирования
+    Queue copy1(original);
+
+    // Изменяем оригинал
+    original.dequeue();
+    original.enqueue("Новый оригинал");
+
+    // Проверяем, что копия не изменилась
+    EXPECT_EQ(copy1.getSize(), 3);
+    EXPECT_EQ(copy1.dequeue(), "Оригинал 1");
+    EXPECT_EQ(copy1.dequeue(), "Оригинал 2");
+    EXPECT_EQ(copy1.dequeue(), "Оригинал 3");
+
+    // Оператор присваивания
+    Queue copy2;
+    copy2 = original;
+
+    // Изменяем оригинал
+    original.dequeue();
+
+    // Проверяем, что копия не изменилась
+    EXPECT_EQ(copy2.getSize(), 3);  // Оригинал имел 3 элемента после изменений
+    EXPECT_EQ(copy2.dequeue(), "Оригинал 2");
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты
+TEST_CASE("Catch2: Базовые операции с Queue", "[queue]")
+{
+    Queue queue;
+
+    SECTION("Добавление и извлечение элементов")
+    {
+        queue.enqueue("Тест1");
+        REQUIRE(queue.getSize() == 1);
+        REQUIRE(queue.peek() == "Тест1");
+        REQUIRE_FALSE(queue.isEmpty());
+
+        queue.enqueue("Тест2");
+        REQUIRE(queue.getSize() == 2);
+        REQUIRE(queue.peek() == "Тест1");  // FIFO
+
+        REQUIRE(queue.dequeue() == "Тест1");
+        REQUIRE(queue.getSize() == 1);
+        REQUIRE(queue.peek() == "Тест2");
+    }
+
+    SECTION("Исключения для пустой очереди")
+    {
+        REQUIRE_THROWS_AS(queue.peek(), out_of_range);
+        REQUIRE_THROWS_AS(queue.dequeue(), out_of_range);
+        REQUIRE(queue.isEmpty());
+
+        queue.enqueue("один");
+        queue.dequeue();
+        REQUIRE_THROWS_AS(queue.peek(), out_of_range);
+    }
+
+    SECTION("Копирование и присваивание")
+    {
+        queue.enqueue("оригинал");
+        queue.enqueue("второй");
+
+        Queue copy = queue;
+        REQUIRE(copy.getSize() == 2);
+        REQUIRE(copy.peek() == "оригинал");
+
+        REQUIRE(copy.dequeue() == "оригинал");
+        REQUIRE(copy.dequeue() == "второй");
+
+        // Оригинал не должен измениться
+        REQUIRE(queue.getSize() == 2);
+        REQUIRE(queue.peek() == "оригинал");
+    }
+
+    SECTION("Проверка FIFO")
+    {
+        queue.enqueue("A");
+        queue.enqueue("B");
+        queue.enqueue("C");
+
+        REQUIRE(queue.dequeue() == "A");
+        REQUIRE(queue.dequeue() == "B");
+        REQUIRE(queue.dequeue() == "C");
+        REQUIRE(queue.isEmpty());
+    }
+}
+
+TEST_CASE("Catch2: Очистка и сериализация Queue", "[queue][serialization]")
+{
+    Queue queue;
+
+    SECTION("Очистка очереди")
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            queue.enqueue(to_string(i));
+        }
+
+        REQUIRE(queue.getSize() == 5);
+        queue.clear();
+        REQUIRE(queue.getSize() == 0);
+        REQUIRE(queue.isEmpty());
+
+        // После очистки можно снова использовать
+        queue.enqueue("восстановлен");
+        REQUIRE(queue.getSize() == 1);
+    }
+
+    SECTION("Текстовая сериализация")
+    {
+        queue.enqueue("Строка 1");
+        queue.enqueue("Строка 2");
+        queue.enqueue("Строка 3");
+
+        queue.saveToTextFile("catch_queue.txt");
+
+        Queue loaded;
+        loaded.loadFromTextFile("catch_queue.txt");
+
+        REQUIRE(loaded.getSize() == 3);
+        REQUIRE(loaded.dequeue() == "Строка 1");
+        REQUIRE(loaded.dequeue() == "Строка 2");
+        REQUIRE(loaded.dequeue() == "Строка 3");
+
+        remove("catch_queue.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        queue.enqueue("123");
+        queue.enqueue("456");
+        queue.enqueue("789");
+
+        queue.saveToBinaryFile("catch_queue.bin");
+
+        Queue loaded;
+        loaded.loadFromBinaryFile("catch_queue.bin");
+
+        REQUIRE(loaded.getSize() == 3);
+        REQUIRE(loaded.dequeue() == "123");
+        REQUIRE(loaded.dequeue() == "456");
+        REQUIRE(loaded.dequeue() == "789");
+
+        remove("catch_queue.bin");
+    }
+}
+
+TEST_CASE("Catch2: Операторы ввода/вывода для Queue", "[queue][operators]")
+{
+    Queue queue;
+
+    SECTION("Оператор вывода")
+    {
+        stringstream ss;
+        queue.enqueue("Тест");
+        queue.enqueue("Очередь");
+
+        ss << queue;
+        string output = ss.str();
+
+        REQUIRE(output.find("Front") != string::npos);
+        REQUIRE(output.find("Rear") != string::npos);
+        REQUIRE(output.find("Тест") != string::npos);
+    }
+
+    SECTION("Оператор ввода")
+    {
+        stringstream ss;
+        ss << "Первая строка\nВторая строка\n";
+
+        ss >> queue;
+        REQUIRE(queue.getSize() == 1);
+        REQUIRE(queue.peek() == "Первая строка");
+
+        ss >> queue;
+        REQUIRE(queue.getSize() == 2);
+        REQUIRE(queue.dequeue() == "Первая строка");
+        REQUIRE(queue.peek() == "Вторая строка");
+    }
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(QueueTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestBasicQueueOperations)
+{
+    Queue queue;
+
+    // Проверка начального состояния
+    BOOST_CHECK_EQUAL(queue.getSize(), 0);
+    BOOST_CHECK(queue.isEmpty());
+
+    // Добавление элементов
+    queue.enqueue("первый");
+    BOOST_CHECK_EQUAL(queue.getSize(), 1);
+    BOOST_CHECK(!queue.isEmpty());
+    BOOST_CHECK_EQUAL(queue.peek(), "первый");
+
+    queue.enqueue("второй");
+    BOOST_CHECK_EQUAL(queue.getSize(), 2);
+    BOOST_CHECK_EQUAL(queue.peek(), "первый");  // FIFO
+}
+
+BOOST_AUTO_TEST_CASE(TestDequeueOperations)
+{
+    Queue queue;
+
+    queue.enqueue("A");
+    queue.enqueue("B");
+    queue.enqueue("C");
+
+    BOOST_CHECK_EQUAL(queue.dequeue(), "A");
+    BOOST_CHECK_EQUAL(queue.getSize(), 2);
+    BOOST_CHECK_EQUAL(queue.peek(), "B");
+
+    BOOST_CHECK_EQUAL(queue.dequeue(), "B");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "C");
+    BOOST_CHECK_EQUAL(queue.getSize(), 0);
+    BOOST_CHECK(queue.isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(TestClearOperation)
+{
+    Queue queue;
+
+    for (int i = 0; i < 5; i++)
+    {
+        queue.enqueue(to_string(i));
+    }
+
+    BOOST_CHECK_EQUAL(queue.getSize(), 5);
+    queue.clear();
+    BOOST_CHECK_EQUAL(queue.getSize(), 0);
+    BOOST_CHECK(queue.isEmpty());
+
+    // Проверка исключения после очистки
+    BOOST_CHECK_THROW(queue.peek(), out_of_range);
+    BOOST_CHECK_THROW(queue.dequeue(), out_of_range);
+}
+
+BOOST_AUTO_TEST_CASE(TestCopyOperations)
+{
+    Queue original;
+    original.enqueue("оригинал1");
+    original.enqueue("оригинал2");
+
+    // Конструктор копирования
+    Queue copy1(original);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 2);
+    BOOST_CHECK_EQUAL(copy1.peek(), "оригинал1");
+
+    // Проверка, что это глубокая копия
+    original.dequeue();
+    BOOST_CHECK_EQUAL(original.getSize(), 1);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 2);  // Копия не должна измениться
+
+    // Оператор присваивания
+    Queue copy2;
+    copy2 = original;
+    BOOST_CHECK_EQUAL(copy2.getSize(), 1);
+    BOOST_CHECK_EQUAL(copy2.peek(), "оригинал2");
+}
+
+BOOST_AUTO_TEST_CASE(TestFIFOPrinciple)
+{
+    Queue queue;
+
+    // Добавляем в определенном порядке
+    queue.enqueue("1");
+    queue.enqueue("2");
+    queue.enqueue("3");
+
+    // Извлекаем и проверяем порядок
+    BOOST_CHECK_EQUAL(queue.dequeue(), "1");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "2");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "3");
+
+    // Проверка после перезаполнения
+    queue.enqueue("A");
+    queue.enqueue("B");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "A");
+    queue.enqueue("C");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "B");
+    BOOST_CHECK_EQUAL(queue.dequeue(), "C");
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    Queue queue;
+    queue.enqueue("boost тест");
+    queue.enqueue("очередь");
+    queue.enqueue("сериализация");
+
+    // Тест бинарной сериализации
+    queue.saveToBinaryFile("boost_queue.bin");
+
+    Queue loaded;
+    loaded.loadFromBinaryFile("boost_queue.bin");
+
+    BOOST_CHECK_EQUAL(loaded.getSize(), 3);
+    BOOST_CHECK_EQUAL(loaded.dequeue(), "boost тест");
+    BOOST_CHECK_EQUAL(loaded.dequeue(), "очередь");
+    BOOST_CHECK_EQUAL(loaded.dequeue(), "сериализация");
+
+    remove("boost_queue.bin");
+}
+
+BOOST_AUTO_TEST_CASE(TestEdgeCases)
+{
+    // Пустая очередь
+    Queue emptyQueue;
+    BOOST_CHECK_THROW(emptyQueue.peek(), out_of_range);
+    BOOST_CHECK_THROW(emptyQueue.dequeue(), out_of_range);
+
+    // Очередь с одним элементом
+    Queue singleQueue;
+    singleQueue.enqueue("один");
+    BOOST_CHECK_EQUAL(singleQueue.getSize(), 1);
+    BOOST_CHECK_EQUAL(singleQueue.peek(), "один");
+    BOOST_CHECK_EQUAL(singleQueue.dequeue(), "один");
+    BOOST_CHECK(singleQueue.isEmpty());
+
+    // Дублирование элементов
+    Queue duplicateQueue;
+    duplicateQueue.enqueue("одинаковый");
+    duplicateQueue.enqueue("одинаковый");
+    duplicateQueue.enqueue("одинаковый");
+
+    BOOST_CHECK_EQUAL(duplicateQueue.getSize(), 3);
+    BOOST_CHECK_EQUAL(duplicateQueue.dequeue(), "одинаковый");
+    BOOST_CHECK_EQUAL(duplicateQueue.dequeue(), "одинаковый");
+    BOOST_CHECK_EQUAL(duplicateQueue.dequeue(), "одинаковый");
+
+    // Очистка пустой очереди
+    Queue clearTest;
+    BOOST_CHECK_NO_THROW(clearTest.clear());
+    BOOST_CHECK(clearTest.isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(TestPrintOperations)
+{
+    Queue queue;
+
+    // Печать пустой очереди
+    BOOST_CHECK_NO_THROW(queue.print());
+    BOOST_CHECK_NO_THROW(queue.printDetails());
+
+    // Печать непустой очереди
+    queue.enqueue("A");
+    queue.enqueue("B");
+    queue.enqueue("C");
+
+    BOOST_CHECK_NO_THROW(queue.print());
+    BOOST_CHECK_NO_THROW(queue.printDetails());
+
+    // Печать после изменений
+    queue.dequeue();
+    BOOST_CHECK_NO_THROW(queue.print());
+    BOOST_CHECK_NO_THROW(queue.printDetails());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+bool init_unit_test();
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов класса Queue" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}
+
+bool init_unit_test()
+{
+    return true;
+
+// Функция для инициализации Boost.Test (правильная сигнатура)
+boost::unit_test::test_suite* init_unit_test_suite(int argc, char* argv[])
+{
+    return nullptr;  // Boost сам создаст test suite
+}
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test_suite, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}

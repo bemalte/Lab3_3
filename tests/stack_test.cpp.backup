@@ -1,0 +1,991 @@
+// Для Google Test
+#include <gtest/gtest.h>
+
+// Для Catch2
+#define CATCH_CONFIG_RUNNER
+#include <catch2/catch.hpp>
+
+// Для Boost.Test
+#define BOOST_TEST_MODULE StackTest
+#include <boost/test/unit_test.hpp>
+
+// Основной заголовочный файл
+#include "../Stack.h"
+
+using namespace std;
+
+// =============== БЕНЧМАРКИ ===============
+
+#include <chrono>
+#include <cstring>
+#include <random>
+
+// Класс для измерения времени выполнения
+class Timer
+{
+   private:
+    chrono::high_resolution_clock::time_point start;
+    string testName;
+
+   public:
+    Timer(const string& name) : testName(name)
+    {
+        start = chrono::high_resolution_clock::now();
+    }
+
+    ~Timer()
+    {
+        auto end = chrono::high_resolution_clock::now();
+        auto duration = chrono::duration_cast<chrono::microseconds>(end - start);
+        cout << "Бенчмарк '" << testName << "': " << duration.count() << " микросекунд" << endl;
+    }
+};
+
+// Бенчмарк: добавление элементов в стек
+void benchmarkPush(int numElements = 100000)
+{
+    Timer timer("push " + to_string(numElements) + " элементов");
+    Stack stack;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        stack.push("Элемент_" + to_string(i));
+    }
+
+    cout << "  Финальный размер: " << stack.getSize() << endl;
+}
+
+// Бенчмарк: добавление и извлечение элементов
+void benchmarkPushPop(int numOperations = 100000)
+{
+    Timer timer("push/pop " + to_string(numOperations) + " операций");
+    Stack stack;
+
+    for (int i = 0; i < numOperations; i++)
+    {
+        stack.push("Операция_" + to_string(i));
+    }
+
+    for (int i = 0; i < numOperations; i++)
+    {
+        volatile string value = stack.pop();  // volatile чтобы избежать оптимизации
+    }
+
+    cout << "  Финальный размер: " << stack.getSize() << endl;
+}
+
+// Бенчмарк: последовательные push и pop
+void benchmarkAlternatingOperations(int numPairs = 50000)
+{
+    Timer timer("чередующиеся push/pop " + to_string(numPairs) + " пар");
+    Stack stack;
+
+    for (int i = 0; i < numPairs; i++)
+    {
+        stack.push("Добавить_" + to_string(i));
+        volatile string value = stack.peek();  // Просмотр вершины
+        stack.push("Еще_" + to_string(i));
+        (void)stack.pop();  // Просто игнорируем возвращаемое значение
+    }
+}
+
+// Бенчмарк: копирование стека
+void benchmarkCopy(int numElements = 50000)
+{
+    Timer timer("копирование стека из " + to_string(numElements) + " элементов");
+    Stack original;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        original.push("Копируемый_" + to_string(i));
+    }
+
+    {
+        Timer copyTimer("  конструктор копирования");
+        Stack copy = original;
+    }
+
+    {
+        Stack copy;
+        Timer assignTimer("  оператор присваивания");
+        copy = original;
+    }
+}
+
+// Бенчмарк: сериализация и десериализация
+void benchmarkSerialization(int numElements = 10000)
+{
+    {
+        Timer timer("Создание и бинарная сериализация " + to_string(numElements) + " элементов");
+        Stack stack;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            stack.push("Элемент_стек_" + to_string(i) + "_длинный_текст");
+        }
+
+        stack.saveToBinaryFile("benchmark_stack.bin");
+    }
+
+    {
+        Timer timer("Бинарная десериализация " + to_string(numElements) + " элементов");
+        Stack stack;
+        stack.loadFromBinaryFile("benchmark_stack.bin");
+
+        if (stack.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    {
+        Timer timer("Текстовая сериализация " + to_string(numElements) + " элементов");
+        Stack stack;
+
+        for (int i = 0; i < numElements; i++)
+        {
+            stack.push("Текстовый_" + to_string(i));
+        }
+
+        stack.saveToTextFile("benchmark_stack.txt");
+    }
+
+    {
+        Timer timer("Текстовая десериализация " + to_string(numElements) + " элементов");
+        Stack stack;
+        stack.loadFromTextFile("benchmark_stack.txt");
+
+        if (stack.getSize() != numElements)
+        {
+            cerr << "Ошибка: количество элементов после десериализации не совпадает!" << endl;
+        }
+    }
+
+    // Удаляем временные файлы
+    remove("benchmark_stack.bin");
+    remove("benchmark_stack.txt");
+}
+
+// Бенчмарк: операция peek на большом стеке
+void benchmarkPeek(int numElements = 100000)
+{
+    Timer timer("peek на стеке из " + to_string(numElements) + " элементов");
+    Stack stack;
+
+    for (int i = 0; i < numElements; i++)
+    {
+        stack.push("Элемент_" + to_string(i));
+    }
+
+    // Многократный peek
+    for (int i = 0; i < 1000; i++)
+    {
+        volatile string value = stack.peek();
+    }
+}
+
+// Функция для запуска всех бенчмарков
+void runAllBenchmarks()
+{
+    cout << "\n========== ЗАПУСК БЕНЧМАРКОВ ДЛЯ STACK ==========\n" << endl;
+
+    benchmarkPush(100000);
+    benchmarkPushPop(100000);
+    benchmarkAlternatingOperations(50000);
+    benchmarkCopy(50000);
+    benchmarkPeek(100000);
+    benchmarkSerialization(10000);
+
+    cout << "\n========== БЕНЧМАРКИ ЗАВЕРШЕНЫ ==========\n" << endl;
+}
+
+// =============== GOOGLE TEST ===============
+
+// Тест конструкторов и деструктора
+TEST(StackTest, ConstructorsAndDestructor)
+{
+    // Конструктор по умолчанию
+    Stack stack1;
+    EXPECT_EQ(stack1.getSize(), 0);
+    EXPECT_TRUE(stack1.isEmpty());
+
+    // Добавляем элементы
+    stack1.push("Первый");
+    stack1.push("Второй");
+    EXPECT_EQ(stack1.getSize(), 2);
+
+    // Конструктор копирования
+    Stack stack2(stack1);
+    EXPECT_EQ(stack2.getSize(), 2);
+    EXPECT_EQ(stack2.peek(), "Второй");
+
+    // Извлечение должно сохранять порядок
+    EXPECT_EQ(stack2.pop(), "Второй");
+    EXPECT_EQ(stack2.pop(), "Первый");
+
+    // Оператор присваивания
+    Stack stack3;
+    stack3 = stack1;
+    EXPECT_EQ(stack3.getSize(), 2);
+    EXPECT_EQ(stack3.peek(), "Второй");
+
+    // Самоприсваивание
+    stack3 = stack3;
+    EXPECT_EQ(stack3.getSize(), 2);
+    EXPECT_EQ(stack3.peek(), "Второй");
+}
+
+// Тест основных операций стека
+TEST(StackTest, BasicOperations)
+{
+    Stack stack;
+
+    // Проверка пустого стека
+    EXPECT_TRUE(stack.isEmpty());
+    EXPECT_EQ(stack.getSize(), 0);
+    EXPECT_THROW(stack.peek(), out_of_range);
+    EXPECT_THROW(stack.pop(), out_of_range);
+
+    // Добавление элементов
+    stack.push("Первый");
+    EXPECT_FALSE(stack.isEmpty());
+    EXPECT_EQ(stack.getSize(), 1);
+    EXPECT_EQ(stack.peek(), "Первый");
+
+    stack.push("Второй");
+    EXPECT_EQ(stack.getSize(), 2);
+    EXPECT_EQ(stack.peek(), "Второй");
+
+    stack.push("Третий");
+    EXPECT_EQ(stack.getSize(), 3);
+    EXPECT_EQ(stack.peek(), "Третий");
+
+    // Извлечение элементов (LIFO)
+    EXPECT_EQ(stack.pop(), "Третий");
+    EXPECT_EQ(stack.getSize(), 2);
+    EXPECT_EQ(stack.peek(), "Второй");
+
+    EXPECT_EQ(stack.pop(), "Второй");
+    EXPECT_EQ(stack.getSize(), 1);
+    EXPECT_EQ(stack.peek(), "Первый");
+
+    EXPECT_EQ(stack.pop(), "Первый");
+    EXPECT_EQ(stack.getSize(), 0);
+    EXPECT_TRUE(stack.isEmpty());
+
+    // После очистки можно снова добавлять
+    stack.push("Новый");
+    EXPECT_EQ(stack.getSize(), 1);
+    EXPECT_EQ(stack.peek(), "Новый");
+}
+
+// Тест очистки стека
+TEST(StackTest, ClearOperation)
+{
+    Stack stack;
+
+    // Заполняем стек
+    for (int i = 0; i < 10; i++)
+    {
+        stack.push("Элемент " + to_string(i));
+    }
+
+    EXPECT_EQ(stack.getSize(), 10);
+    EXPECT_FALSE(stack.isEmpty());
+
+    // Очищаем
+    stack.clear();
+    EXPECT_EQ(stack.getSize(), 0);
+    EXPECT_TRUE(stack.isEmpty());
+    EXPECT_THROW(stack.peek(), out_of_range);
+
+    // После очистки можно снова добавлять
+    stack.push("Восстановленный");
+    EXPECT_EQ(stack.getSize(), 1);
+    EXPECT_EQ(stack.peek(), "Восстановленный");
+}
+
+// Тест методов печати
+TEST(StackTest, PrintOperations)
+{
+    Stack stack;
+
+    // Печать пустого стека
+    EXPECT_NO_THROW(stack.print());
+    EXPECT_NO_THROW(stack.printDetails());
+
+    // Печать непустого стека
+    stack.push("A");
+    stack.push("B");
+    stack.push("C");
+
+    EXPECT_NO_THROW(stack.print());
+    EXPECT_NO_THROW(stack.printDetails());
+
+    // Печать после изменений
+    stack.pop();
+    EXPECT_NO_THROW(stack.print());
+    EXPECT_NO_THROW(stack.printDetails());
+
+    stack.clear();
+    EXPECT_NO_THROW(stack.print());
+    EXPECT_NO_THROW(stack.printDetails());
+}
+
+// Тест операторов сравнения
+TEST(StackTest, ComparisonOperators)
+{
+    Stack stack1;
+    Stack stack2;
+
+    // Пустые стеки равны
+    EXPECT_TRUE(stack1 == stack2);
+    EXPECT_FALSE(stack1 != stack2);
+
+    // Добавляем одинаковые элементы
+    stack1.push("A");
+    stack1.push("B");
+
+    stack2.push("A");
+    stack2.push("B");
+
+    EXPECT_TRUE(stack1 == stack2);
+    EXPECT_FALSE(stack1 != stack2);
+
+    // Разные стеки
+    stack2.pop();
+    stack2.push("C");
+
+    EXPECT_FALSE(stack1 == stack2);
+    EXPECT_TRUE(stack1 != stack2);
+
+    // Стеки разного размера
+    stack1.push("C");
+    EXPECT_FALSE(stack1 == stack2);
+    EXPECT_TRUE(stack1 != stack2);
+
+    // Сравнение с самим собой
+    EXPECT_TRUE(stack1 == stack1);
+    EXPECT_FALSE(stack1 != stack1);
+}
+
+// Тест оператора вывода
+TEST(StackTest, OutputOperator)
+{
+    Stack stack;
+    stringstream ss;
+
+    // Пустой стек
+    ss << stack;
+    string result = ss.str();
+    EXPECT_TRUE(result.find("empty") != string::npos);
+
+    // Непустой стек
+    ss.str("");
+    stack.push("Первый");
+    stack.push("Второй");
+    ss << stack;
+    result = ss.str();
+
+    EXPECT_TRUE(result.find("Top") != string::npos);
+    EXPECT_TRUE(result.find("Second") != string::npos || result.find("Второй") != string::npos);
+    EXPECT_TRUE(result.find("Bottom") != string::npos);
+}
+
+// Тест метода swap
+TEST(StackTest, SwapMethod)
+{
+    Stack stack1;
+    Stack stack2;
+
+    stack1.push("A");
+    stack1.push("B");
+    stack1.push("C");
+
+    stack2.push("X");
+    stack2.push("Y");
+
+    EXPECT_EQ(stack1.getSize(), 3);
+    EXPECT_EQ(stack2.getSize(), 2);
+    EXPECT_EQ(stack1.peek(), "C");
+    EXPECT_EQ(stack2.peek(), "Y");
+
+    // Обмен
+    stack1.swap(stack2);
+
+    EXPECT_EQ(stack1.getSize(), 2);
+    EXPECT_EQ(stack2.getSize(), 3);
+    EXPECT_EQ(stack1.peek(), "Y");
+    EXPECT_EQ(stack2.peek(), "C");
+
+    // Обмен с самим собой
+    stack1.swap(stack1);
+    EXPECT_EQ(stack1.getSize(), 2);
+    EXPECT_EQ(stack1.peek(), "Y");
+}
+
+// Тест сериализации в текстовый файл
+TEST(StackTest, TextSerialization)
+{
+    Stack stack1;
+    stack1.push("Первая строка");
+    stack1.push("Вторая строка\nс переносом");
+    stack1.push("Третья строка");
+
+    // Сохраняем в файл
+    stack1.saveToTextFile("test_stack.txt");
+
+    // Загружаем в другой стек
+    Stack stack2;
+    stack2.loadFromTextFile("test_stack.txt");
+
+    // Проверяем целостность (порядок LIFO должен сохраниться)
+    EXPECT_EQ(stack2.getSize(), 3);
+    EXPECT_EQ(stack2.pop(), "Третья строка");
+    EXPECT_EQ(stack2.pop(), "Вторая строка\nс переносом");
+    EXPECT_EQ(stack2.pop(), "Первая строка");
+    EXPECT_TRUE(stack2.isEmpty());
+
+    // Очищаем файл
+    remove("test_stack.txt");
+}
+
+// Тест сериализации в бинарный файл
+TEST(StackTest, BinarySerialization)
+{
+    Stack stack1;
+    stack1.push("Бинарная строка 1");
+    stack1.push("Бинарная строка 2");
+    stack1.push("Бинарная строка 3 с юникодом: привет мир!");
+
+    // Сохраняем в бинарный файл
+    stack1.saveToBinaryFile("test_stack.bin");
+
+    // Загружаем в другой стек
+    Stack stack2;
+    stack2.loadFromBinaryFile("test_stack.bin");
+
+    // Проверяем целостность
+    EXPECT_EQ(stack2.getSize(), 3);
+    EXPECT_EQ(stack2.pop(), "Бинарная строка 3 с юникодом: привет мир!");
+    EXPECT_EQ(stack2.pop(), "Бинарная строка 2");
+    EXPECT_EQ(stack2.pop(), "Бинарная строка 1");
+
+    // Очищаем файл
+    remove("test_stack.bin");
+}
+
+// Тест исключений файловых операций
+TEST(StackTest, FileExceptions)
+{
+    Stack stack;
+
+    // Попытка загрузить несуществующий файл
+    EXPECT_THROW(stack.loadFromTextFile("несуществующий_файл.txt"), runtime_error);
+    EXPECT_THROW(stack.loadFromBinaryFile("несуществующий_файл.bin"), runtime_error);
+
+    // Сохранение с некорректным путем (только если нет прав на запись)
+    // EXPECT_THROW(stack.saveToTextFile("/недоступный/путь/file.txt"), runtime_error);
+}
+
+// Тест сложных сценариев
+TEST(StackTest, ComplexScenarios)
+{
+    // Сценарий 1: Многократное перекладывание
+    Stack source;
+    Stack destination;
+
+    for (int i = 0; i < 100; i++)
+    {
+        source.push("Элемент " + to_string(i));
+    }
+
+    // Перекладываем все элементы
+    while (!source.isEmpty())
+    {
+        destination.push(source.pop());
+    }
+
+    EXPECT_TRUE(source.isEmpty());
+    EXPECT_EQ(destination.getSize(), 100);
+    EXPECT_EQ(destination.peek(), "Элемент 0");  // Первый стал последним
+
+    // Сценарий 2: Создание обратной копии
+    Stack original;
+    for (int i = 0; i < 50; i++)
+    {
+        original.push(to_string(i));
+    }
+
+    Stack reversed;
+    Stack temp = original;
+
+    while (!temp.isEmpty())
+    {
+        reversed.push(temp.pop());
+    }
+
+    // Проверяем, что reversed содержит элементы в обратном порядке
+    for (int i = 0; i < 50; i++)
+    {
+        EXPECT_EQ(reversed.pop(), to_string(49 - i));
+    }
+
+    // Сценарий 3: Глубокая вложенность операций
+    Stack stack;
+    stack.push("Уровень 1");
+    stack.push("Уровень 2");
+    EXPECT_EQ(stack.pop(), "Уровень 2");
+    stack.push("Уровень 2а");
+    stack.push("Уровень 3");
+    EXPECT_EQ(stack.pop(), "Уровень 3");
+    EXPECT_EQ(stack.pop(), "Уровень 2а");
+    EXPECT_EQ(stack.pop(), "Уровень 1");
+    EXPECT_TRUE(stack.isEmpty());
+
+    // Сценарий 4: Проверка порядка LIFO после копирования
+    Stack stackA;
+    stackA.push("1");
+    stackA.push("2");
+    stackA.push("3");
+
+    Stack stackB = stackA;
+
+    EXPECT_EQ(stackA.pop(), "3");
+    EXPECT_EQ(stackA.pop(), "2");
+    EXPECT_EQ(stackA.pop(), "1");
+
+    EXPECT_EQ(stackB.pop(), "3");
+    EXPECT_EQ(stackB.pop(), "2");
+    EXPECT_EQ(stackB.pop(), "1");
+}
+
+// Тест граничных случаев
+TEST(StackTest, EdgeCases)
+{
+    // Работа с пустым стеком
+    Stack emptyStack;
+    EXPECT_TRUE(emptyStack.isEmpty());
+    EXPECT_THROW(emptyStack.peek(), out_of_range);
+    EXPECT_THROW(emptyStack.pop(), out_of_range);
+
+    // Стек с одним элементом
+    Stack singleStack;
+    singleStack.push("Единственный");
+    EXPECT_EQ(singleStack.getSize(), 1);
+    EXPECT_EQ(singleStack.peek(), "Единственный");
+    EXPECT_EQ(singleStack.pop(), "Единственный");
+    EXPECT_TRUE(singleStack.isEmpty());
+
+    // Очистка пустого стека
+    Stack clearTest;
+    EXPECT_NO_THROW(clearTest.clear());
+    EXPECT_TRUE(clearTest.isEmpty());
+
+    // Многократная очистка
+    Stack multiClear;
+    multiClear.push("Тест");
+    multiClear.clear();
+    multiClear.clear();  // Повторная очистка
+    EXPECT_TRUE(multiClear.isEmpty());
+
+    // Добавление пустых строк
+    Stack emptyStringStack;  // Создайте новый стек, а не используйте глобальный 'stack'
+    emptyStringStack.push("");
+    emptyStringStack.push(" ");
+    emptyStringStack.push("\n");
+
+    EXPECT_EQ(emptyStringStack.getSize(), 3);
+    EXPECT_EQ(emptyStringStack.pop(), "\n");
+    EXPECT_EQ(emptyStringStack.pop(), " ");
+    EXPECT_EQ(emptyStringStack.pop(), "");
+
+    // Длинные строки
+    Stack longStringStack;
+    string longString(1000, 'X');
+    longStringStack.push(longString);
+    EXPECT_EQ(longStringStack.peek(), longString);
+}
+
+// =============== CATCH2 ===============
+
+// Catch2 тесты
+TEST_CASE("Catch2: Базовые операции со Stack", "[stack]")
+{
+    Stack stack;
+
+    SECTION("Добавление и извлечение элементов")
+    {
+        stack.push("Тест1");
+        REQUIRE(stack.getSize() == 1);
+        REQUIRE(stack.peek() == "Тест1");
+        REQUIRE_FALSE(stack.isEmpty());
+
+        stack.push("Тест2");
+        REQUIRE(stack.getSize() == 2);
+        REQUIRE(stack.peek() == "Тест2");
+
+        REQUIRE(stack.pop() == "Тест2");
+        REQUIRE(stack.getSize() == 1);
+        REQUIRE(stack.peek() == "Тест1");
+    }
+
+    SECTION("Исключения для пустого стека")
+    {
+        REQUIRE_THROWS_AS(stack.peek(), out_of_range);
+        REQUIRE_THROWS_AS(stack.pop(), out_of_range);
+        REQUIRE(stack.isEmpty());
+
+        stack.push("один");
+        stack.pop();
+        REQUIRE_THROWS_AS(stack.peek(), out_of_range);
+    }
+
+    SECTION("Копирование и присваивание")
+    {
+        stack.push("оригинал");
+        stack.push("второй");
+
+        Stack copy = stack;
+        REQUIRE(copy.getSize() == 2);
+        REQUIRE(copy.peek() == "второй");
+
+        REQUIRE(copy.pop() == "второй");
+        REQUIRE(copy.pop() == "оригинал");
+
+        // Оригинал не должен измениться
+        REQUIRE(stack.getSize() == 2);
+        REQUIRE(stack.peek() == "второй");
+    }
+
+    SECTION("Сравнение стеков")
+    {
+        Stack stack1;
+        Stack stack2;
+
+        stack1.push("A");
+        stack1.push("B");
+
+        stack2.push("A");
+        stack2.push("B");
+
+        REQUIRE(stack1 == stack2);
+        REQUIRE_FALSE(stack1 != stack2);
+
+        stack2.pop();
+        REQUIRE_FALSE(stack1 == stack2);
+        REQUIRE(stack1 != stack2);
+    }
+}
+
+TEST_CASE("Catch2: Очистка и сериализация Stack", "[stack][serialization]")
+{
+    Stack stack;
+
+    SECTION("Очистка стека")
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            stack.push(to_string(i));
+        }
+
+        REQUIRE(stack.getSize() == 5);
+        stack.clear();
+        REQUIRE(stack.getSize() == 0);
+        REQUIRE(stack.isEmpty());
+
+        // После очистки можно снова использовать
+        stack.push("восстановлен");
+        REQUIRE(stack.getSize() == 1);
+    }
+
+    SECTION("Текстовая сериализация")
+    {
+        stack.push("Строка 1");
+        stack.push("Строка 2");
+
+        stack.saveToTextFile("catch_stack.txt");
+
+        Stack loaded;
+        loaded.loadFromTextFile("catch_stack.txt");
+
+        REQUIRE(loaded.getSize() == 2);
+        REQUIRE(loaded.pop() == "Строка 2");
+        REQUIRE(loaded.pop() == "Строка 1");
+
+        remove("catch_stack.txt");
+    }
+
+    SECTION("Бинарная сериализация")
+    {
+        stack.push("123");
+        stack.push("456");
+        stack.push("789");
+
+        stack.saveToBinaryFile("catch_stack.bin");
+
+        Stack loaded;
+        loaded.loadFromBinaryFile("catch_stack.bin");
+
+        REQUIRE(loaded.getSize() == 3);
+        REQUIRE(loaded.pop() == "789");
+        REQUIRE(loaded.pop() == "456");
+        REQUIRE(loaded.pop() == "123");
+
+        remove("catch_stack.bin");
+    }
+}
+
+TEST_CASE("Catch2: Метод swap для Stack", "[stack][swap]")
+{
+    Stack stack1;
+    Stack stack2;
+
+    stack1.push("A");
+    stack1.push("B");
+
+    stack2.push("X");
+
+    REQUIRE(stack1.getSize() == 2);
+    REQUIRE(stack2.getSize() == 1);
+
+    stack1.swap(stack2);
+
+    REQUIRE(stack1.getSize() == 1);
+    REQUIRE(stack2.getSize() == 2);
+    REQUIRE(stack1.peek() == "X");
+    REQUIRE(stack2.peek() == "B");
+
+    // Обмен с самим собой
+    stack1.swap(stack1);
+    REQUIRE(stack1.getSize() == 1);
+    REQUIRE(stack1.peek() == "X");
+}
+
+// =============== BOOST.TEST ===============
+
+// Boost.Test тесты
+BOOST_AUTO_TEST_SUITE(StackTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestBasicStackOperations)
+{
+    Stack stack;
+
+    // Проверка начального состояния
+    BOOST_CHECK_EQUAL(stack.getSize(), 0);
+    BOOST_CHECK(stack.isEmpty());
+
+    // Добавление элементов
+    stack.push("первый");
+    BOOST_CHECK_EQUAL(stack.getSize(), 1);
+    BOOST_CHECK(!stack.isEmpty());
+    BOOST_CHECK_EQUAL(stack.peek(), "первый");
+
+    stack.push("второй");
+    BOOST_CHECK_EQUAL(stack.getSize(), 2);
+    BOOST_CHECK_EQUAL(stack.peek(), "второй");
+}
+
+BOOST_AUTO_TEST_CASE(TestPopOperations)
+{
+    Stack stack;
+
+    stack.push("A");
+    stack.push("B");
+    stack.push("C");
+
+    BOOST_CHECK_EQUAL(stack.pop(), "C");
+    BOOST_CHECK_EQUAL(stack.getSize(), 2);
+    BOOST_CHECK_EQUAL(stack.peek(), "B");
+
+    BOOST_CHECK_EQUAL(stack.pop(), "B");
+    BOOST_CHECK_EQUAL(stack.pop(), "A");
+    BOOST_CHECK_EQUAL(stack.getSize(), 0);
+    BOOST_CHECK(stack.isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(TestClearOperation)
+{
+    Stack stack;
+
+    for (int i = 0; i < 5; i++)
+    {
+        stack.push(to_string(i));
+    }
+
+    BOOST_CHECK_EQUAL(stack.getSize(), 5);
+    stack.clear();
+    BOOST_CHECK_EQUAL(stack.getSize(), 0);
+    BOOST_CHECK(stack.isEmpty());
+
+    // Проверка исключения после очистки
+    BOOST_CHECK_THROW(stack.peek(), out_of_range);
+    BOOST_CHECK_THROW(stack.pop(), out_of_range);
+}
+
+BOOST_AUTO_TEST_CASE(TestCopyOperations)
+{
+    Stack original;
+    original.push("оригинал1");
+    original.push("оригинал2");
+
+    // Конструктор копирования
+    Stack copy1(original);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 2);
+    BOOST_CHECK_EQUAL(copy1.peek(), "оригинал2");
+
+    // Проверка, что это глубокая копия
+    original.pop();
+    BOOST_CHECK_EQUAL(original.getSize(), 1);
+    BOOST_CHECK_EQUAL(copy1.getSize(), 2);  // Копия не должна измениться
+
+    // Оператор присваивания
+    Stack copy2;
+    copy2 = original;
+    BOOST_CHECK_EQUAL(copy2.getSize(), 1);
+    BOOST_CHECK_EQUAL(copy2.peek(), "оригинал1");
+}
+
+BOOST_AUTO_TEST_CASE(TestComparisonOperators)
+{
+    Stack stack1;
+    Stack stack2;
+
+    BOOST_CHECK(stack1 == stack2);
+    BOOST_CHECK(!(stack1 != stack2));
+
+    stack1.push("A");
+    stack2.push("A");
+
+    BOOST_CHECK(stack1 == stack2);
+
+    stack1.push("B");
+    BOOST_CHECK(stack1 != stack2);
+
+    stack2.push("C");
+    BOOST_CHECK(stack1 != stack2);
+}
+
+BOOST_AUTO_TEST_CASE(TestFileOperations)
+{
+    Stack stack;
+    stack.push("boost тест");
+    stack.push("стек");
+    stack.push("сериализация");
+
+    // Тест бинарной сериализации
+    stack.saveToBinaryFile("boost_stack.bin");
+
+    Stack loaded;
+    loaded.loadFromBinaryFile("boost_stack.bin");
+
+    BOOST_CHECK_EQUAL(loaded.getSize(), 3);
+    BOOST_CHECK_EQUAL(loaded.pop(), "сериализация");
+    BOOST_CHECK_EQUAL(loaded.pop(), "стек");
+    BOOST_CHECK_EQUAL(loaded.pop(), "boost тест");
+
+    remove("boost_stack.bin");
+}
+
+BOOST_AUTO_TEST_CASE(TestEdgeCases)
+{
+    // Пустой стек
+    Stack emptyStack;
+    BOOST_CHECK_THROW(emptyStack.peek(), out_of_range);
+    BOOST_CHECK_THROW(emptyStack.pop(), out_of_range);
+
+    // Стек с одним элементом
+    Stack singleStack;
+    singleStack.push("один");
+    BOOST_CHECK_EQUAL(singleStack.getSize(), 1);
+    BOOST_CHECK_EQUAL(singleStack.peek(), "один");
+    BOOST_CHECK_EQUAL(singleStack.pop(), "один");
+    BOOST_CHECK(singleStack.isEmpty());
+
+    // Дублирование элементов
+    Stack duplicateStack;
+    duplicateStack.push("одинаковый");
+    duplicateStack.push("одинаковый");
+    duplicateStack.push("одинаковый");
+
+    BOOST_CHECK_EQUAL(duplicateStack.getSize(), 3);
+    BOOST_CHECK_EQUAL(duplicateStack.pop(), "одинаковый");
+    BOOST_CHECK_EQUAL(duplicateStack.pop(), "одинаковый");
+    BOOST_CHECK_EQUAL(duplicateStack.pop(), "одинаковый");
+
+    // Очистка пустого стека
+    Stack clearTest;
+    BOOST_CHECK_NO_THROW(clearTest.clear());
+    BOOST_CHECK(clearTest.isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(TestSwapMethod)
+{
+    Stack stack1;
+    Stack stack2;
+
+    stack1.push("A");
+    stack1.push("B");
+
+    stack2.push("X");
+    stack2.push("Y");
+    stack2.push("Z");
+
+    stack1.swap(stack2);
+
+    BOOST_CHECK_EQUAL(stack1.getSize(), 3);
+    BOOST_CHECK_EQUAL(stack2.getSize(), 2);
+    BOOST_CHECK_EQUAL(stack1.peek(), "Z");
+    BOOST_CHECK_EQUAL(stack2.peek(), "B");
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+bool init_unit_test();
+
+// =============== ОСНОВНАЯ ФУНКЦИЯ ===============
+
+int main(int argc, char** argv)
+{
+    cout << "Запуск тестов класса Stack" << endl;
+    cout << "Поддерживаемые фреймворки: Google Test, Catch2, Boost.Test" << endl;
+
+    // Запуск бенчмарков
+    runAllBenchmarks();
+
+    // Инициализация и запуск Google Test
+    cout << "\n========== ЗАПУСК GOOGLE TEST ==========\n" << endl;
+    ::testing::InitGoogleTest(&argc, argv);
+    int googleTestResult = RUN_ALL_TESTS();
+
+    // Инициализация и запуск Catch2
+    cout << "\n========== ЗАПУСК CATCH2 ==========\n" << endl;
+    Catch::Session catchSession;
+    int catch2Result = catchSession.run(argc, argv);
+
+    // Инициализация и запуск Boost.Test
+    cout << "\n========== ЗАПУСК BOOST.TEST ==========\n" << endl;
+    int boostResult = boost::unit_test::unit_test_main(&init_unit_test, argc, argv);
+
+    // Вывод итогов
+    cout << "\n========== ИТОГИ ТЕСТИРОВАНИЯ ==========\n" << endl;
+    cout << "Google Test результат: " << (googleTestResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Catch2 результат: " << (catch2Result == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+    cout << "Boost.Test результат: " << (boostResult == 0 ? "УСПЕХ" : "НЕУДАЧА") << endl;
+
+    if (googleTestResult == 0 && catch2Result == 0 && boostResult == 0)
+    {
+        cout << "\nВСЕ ТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!" << endl;
+        return 0;
+    }
+    else
+    {
+        cout << "\nНЕКОТОРЫЕ ТЕСТЫ ПРОВАЛИЛИСЬ!" << endl;
+        return 1;
+    }
+}
+
+bool init_unit_test()
+{
+    return true;
+}
